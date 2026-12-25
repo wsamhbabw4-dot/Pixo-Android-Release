@@ -49,8 +49,7 @@ private data class PixoDestination(
     val mark: String,
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
-@UnstableApi
+@OptIn(ExperimentalMaterial3Api::class, UnstableApi::class)
 @Composable
 fun PixoNavHost() {
     val navController = rememberNavController()
