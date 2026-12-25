@@ -10,7 +10,7 @@ Pixo does not upload Health Connect data to Pixo servers or include it in AI pro
 
 ## AI providers
 
-Gemini and OpenAI API keys are stored in encrypted app preferences. A user prompt and provider request are sent to the selected provider only when the user starts AI generation. Custom providers receive requests only as configured by the user.
+Gemini and OpenAI API keys are stored in encrypted app preferences. A user prompt and provider request are sent to the selected provider only when the user starts AI generation. Custom providers receive requests only as configured by the user. Veo prompts, output settings, and operation status requests are sent to the configured Pixo backend with Firebase App Check; the backend may forward the request to its configured video-generation provider. Data handling then depends on that backend and provider.
 
 ## 3D generation
 
