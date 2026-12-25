@@ -15,5 +15,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Pixo GI"
+rootProject.name = "Pixo"
 include(":app")

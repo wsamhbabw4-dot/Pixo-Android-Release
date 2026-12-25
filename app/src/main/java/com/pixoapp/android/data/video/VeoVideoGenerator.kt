@@ -1,8 +1,8 @@
-package com.aistudio.aivideocreator.vdxqtr.data.video
+package com.pixoapp.android.data.video
 
 import android.content.Context
-import com.aistudio.aivideocreator.vdxqtr.BuildConfig
-import com.aistudio.aivideocreator.vdxqtr.data.NetworkStatus
+import com.pixoapp.android.BuildConfig
+import com.pixoapp.android.data.NetworkStatus
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions

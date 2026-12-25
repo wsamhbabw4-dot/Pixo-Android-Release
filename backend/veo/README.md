@@ -7,7 +7,7 @@ with a valid Firebase App Check token for the configured Firebase app.
 ## Configure Firebase
 
 1. Create/register the Android app in a Firebase project using application ID
-   `com.aistudio.aivideocreator.vdxqtr`.
+   `com.pixoapp.android`.
 2. Enable App Check for the Android app and select Play Integrity. Register the
    Play signing certificate with Play Integrity before distributing through Play.
 3. Record the Firebase app ID, Web API key, project ID, and numeric project number.
@@ -74,12 +74,12 @@ direct Gemini API call.
 
 ## Signed Play release
 
-For the manual `Build signed Pixo GI Play bundle` workflow, add these GitHub
+For the manual `Build signed Pixo Play bundle` workflow, add these GitHub
 repository secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
 `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. Add the four non-secret Firebase
 and backend values above as repository variables named
-`PIXOGI_VEO_BACKEND_URL`, `PIXOGI_FIREBASE_APP_ID`,
-`PIXOGI_FIREBASE_API_KEY`, and `PIXOGI_FIREBASE_PROJECT_ID`. Keep the keystore
+`PIXO_VEO_BACKEND_URL`, `PIXO_FIREBASE_APP_ID`,
+`PIXO_FIREBASE_API_KEY`, and `PIXO_FIREBASE_PROJECT_ID`. Keep the keystore
 and its passwords out of the repository and chat. The workflow produces a signed
 Android App Bundle; Google Play App Signing and store listing/review still need
 to be completed in Play Console.

@@ -1,4 +1,4 @@
-package com.aistudio.aivideocreator.vdxqtr.data.video
+package com.pixoapp.android.data.video
 
 import android.content.Context
 import android.content.pm.ServiceInfo
@@ -76,7 +76,7 @@ class VeoGenerationWorker(
             VideoExportNotifier.show(
                 applicationContext,
                 "اكتمل إنشاء الفيديو",
-                "تم حفظ فيديو Veo في مكتبة Pixo GI.",
+                "تم حفظ فيديو Veo في مكتبة Pixo.",
             )
             Result.success(
                 workDataOf(

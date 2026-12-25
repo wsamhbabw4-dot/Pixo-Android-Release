@@ -1,7 +1,7 @@
-package com.aistudio.aivideocreator.vdxqtr.data.ai
+package com.pixoapp.android.data.ai
 
 import android.content.Context
-import com.aistudio.aivideocreator.vdxqtr.data.NetworkStatus
+import com.pixoapp.android.data.NetworkStatus
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import java.io.BufferedReader

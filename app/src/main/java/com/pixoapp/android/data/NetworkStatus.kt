@@ -1,4 +1,4 @@
-package com.aistudio.aivideocreator.vdxqtr.data
+package com.pixoapp.android.data
 
 import android.content.Context
 import android.net.ConnectivityManager

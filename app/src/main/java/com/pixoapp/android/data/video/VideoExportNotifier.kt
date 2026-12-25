@@ -1,4 +1,4 @@
-package com.aistudio.aivideocreator.vdxqtr.data.video
+package com.pixoapp.android.data.video
 
 import android.Manifest
 import android.app.NotificationChannel

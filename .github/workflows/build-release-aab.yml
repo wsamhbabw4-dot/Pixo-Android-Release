@@ -1,4 +1,4 @@
-name: Build signed Pixo GI Play bundle
+name: Build signed Pixo Play bundle
 
 on:
   workflow_dispatch:
@@ -41,21 +41,20 @@ jobs:
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          VEO_BACKEND_URL: ${{ vars.PIXOGI_VEO_BACKEND_URL }}
-          FIREBASE_APP_ID: ${{ vars.PIXOGI_FIREBASE_APP_ID }}
-          FIREBASE_API_KEY: ${{ vars.PIXOGI_FIREBASE_API_KEY }}
-          FIREBASE_PROJECT_ID: ${{ vars.PIXOGI_FIREBASE_PROJECT_ID }}
+          VEO_BACKEND_URL: ${{ vars.PIXO_VEO_BACKEND_URL }}
+          FIREBASE_APP_ID: ${{ vars.PIXO_FIREBASE_APP_ID }}
+          FIREBASE_API_KEY: ${{ vars.PIXO_FIREBASE_API_KEY }}
+          FIREBASE_PROJECT_ID: ${{ vars.PIXO_FIREBASE_PROJECT_ID }}
         run: |
           set -euo pipefail
-          for value in "$KEYSTORE" "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" \
-            "$VEO_BACKEND_URL" "$FIREBASE_APP_ID" "$FIREBASE_API_KEY" "$FIREBASE_PROJECT_ID"; do
+          for value in "$KEYSTORE" "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD"; do
             if [[ -z "$value" ]]; then
-              echo "::error::Configure all Android signing secrets and Pixo Firebase/backend repository variables."
+              echo "::error::Configure all Android upload signing secrets."
               exit 1
             fi
           done
-          if [[ "$VEO_BACKEND_URL" != https://* ]]; then
-            echo "::error::PIXOGI_VEO_BACKEND_URL must use HTTPS."
+          if [[ -n "$VEO_BACKEND_URL" && "$VEO_BACKEND_URL" != https://* ]]; then
+            echo "::error::PIXO_VEO_BACKEND_URL must use HTTPS."
             exit 1
           fi
 
@@ -67,17 +66,17 @@ jobs:
           keystore_path="$RUNNER_TEMP/pixo-release.jks"
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
           chmod 600 "$keystore_path"
-          echo "PIXOGI_KEYSTORE_PATH=$keystore_path" >> "$GITHUB_ENV"
+          echo "PIXO_KEYSTORE_PATH=$keystore_path" >> "$GITHUB_ENV"
 
       - name: Build signed Play bundle
         env:
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          VEO_BACKEND_URL: ${{ vars.PIXOGI_VEO_BACKEND_URL }}
-          FIREBASE_APP_ID: ${{ vars.PIXOGI_FIREBASE_APP_ID }}
-          FIREBASE_API_KEY: ${{ vars.PIXOGI_FIREBASE_API_KEY }}
-          FIREBASE_PROJECT_ID: ${{ vars.PIXOGI_FIREBASE_PROJECT_ID }}
+          VEO_BACKEND_URL: ${{ vars.PIXO_VEO_BACKEND_URL }}
+          FIREBASE_APP_ID: ${{ vars.PIXO_FIREBASE_APP_ID }}
+          FIREBASE_API_KEY: ${{ vars.PIXO_FIREBASE_API_KEY }}
+          FIREBASE_PROJECT_ID: ${{ vars.PIXO_FIREBASE_PROJECT_ID }}
         run: |
           set -euo pipefail
           if [[ -x ./gradlew && -f gradle/wrapper/gradle-wrapper.jar ]]; then
@@ -86,7 +85,7 @@ jobs:
             gradle_command=gradle
           fi
           "$gradle_command" --no-daemon clean bundleRelease \
-            -PpixoReleaseStoreFile="$PIXOGI_KEYSTORE_PATH" \
+            -PpixoReleaseStoreFile="$PIXO_KEYSTORE_PATH" \
             -PpixoReleaseStorePassword="$STORE_PASSWORD" \
             -PpixoReleaseKeyAlias="$KEY_ALIAS" \
             -PpixoReleaseKeyPassword="$KEY_PASSWORD" \
@@ -98,7 +97,7 @@ jobs:
       - name: Upload signed Play bundle
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: pixo-gi-release-aab
+          name: pixo-release-aab
           path: app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14

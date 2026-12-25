@@ -1,14 +1,31 @@
 
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
 
-val releaseStoreFile = providers.gradleProperty("pixoReleaseStoreFile").orNull
-val releaseStorePassword = providers.gradleProperty("pixoReleaseStorePassword").orNull
-val releaseKeyAlias = providers.gradleProperty("pixoReleaseKeyAlias").orNull
-val releaseKeyPassword = providers.gradleProperty("pixoReleaseKeyPassword").orNull
+val signingProperties = Properties().apply {
+    val signingPropertiesFile = rootProject.file("signing/key.properties")
+    if (signingPropertiesFile.exists()) {
+        signingPropertiesFile.inputStream().use(::load)
+    }
+}
+
+val releaseStoreFile =
+    providers.gradleProperty("pixoReleaseStoreFile").orNull
+        ?: signingProperties.getProperty("pixoReleaseStoreFile")
+val releaseStorePassword =
+    providers.gradleProperty("pixoReleaseStorePassword").orNull
+        ?: signingProperties.getProperty("pixoReleaseStorePassword")
+val releaseKeyAlias =
+    providers.gradleProperty("pixoReleaseKeyAlias").orNull
+        ?: signingProperties.getProperty("pixoReleaseKeyAlias")
+val releaseKeyPassword =
+    providers.gradleProperty("pixoReleaseKeyPassword").orNull
+        ?: signingProperties.getProperty("pixoReleaseKeyPassword")
 val hasReleaseSigning = listOf(
     releaseStoreFile,
     releaseStorePassword,
@@ -21,15 +38,15 @@ val pixoFirebaseApiKey = providers.gradleProperty("pixoFirebaseApiKey").getOrEls
 val pixoFirebaseProjectId = providers.gradleProperty("pixoFirebaseProjectId").getOrElse("")
 
 android {
-    namespace = "com.aistudio.aivideocreator.vdxqtr"
+    namespace = "com.pixoapp.android"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.aistudio.aivideocreator.vdxqtr"
+        applicationId = "com.pixoapp.android"
         minSdk = 23
         targetSdk = 36
-        versionCode = 101103
-        versionName = "10.11.3"
+        versionCode = 1
+        versionName = "1.0.0"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
         }
@@ -67,10 +84,6 @@ android {
     }
 
     buildTypes {
-        debug {
-            applicationIdSuffix = ".debug"
-            versionNameSuffix = "-debug"
-        }
         release {
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("playRelease")
@@ -120,6 +133,7 @@ dependencies {
     implementation(libs.androidx.security.crypto)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.firebase.appcheck.playintegrity)
+    implementation(libs.androidx.health.connect)
     implementation(libs.androidx.media3.transformer)
     implementation(libs.androidx.media3.effect)
     implementation(libs.androidx.media3.common)

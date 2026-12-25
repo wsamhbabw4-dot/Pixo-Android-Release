@@ -1,4 +1,4 @@
-package com.aistudio.aivideocreator.vdxqtr.ui.theme
+package com.pixoapp.android.ui.theme
 
 import androidx.compose.ui.graphics.Color
 

@@ -1,10 +1,10 @@
-package com.aistudio.aivideocreator.vdxqtr.ui.navigation
+package com.pixoapp.android.ui.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.aistudio.aivideocreator.vdxqtr.ui.screens.HomeScreen
+import com.pixoapp.android.ui.screens.HomeScreen
 
 private const val HOME_ROUTE = "home"
 

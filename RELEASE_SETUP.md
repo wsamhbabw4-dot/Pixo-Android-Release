@@ -1,6 +1,7 @@
-# Standalone Android Release Setup
+# Google Play Production Release Setup
 
-This project builds installable Android packages without publishing to Google Play.
+This project is configured for one production Android package:
+`com.pixoapp.android`.
 
 ## AI features
 
@@ -9,7 +10,7 @@ This project builds installable Android packages without publishing to Google Pl
 - Custom provider: provide an HTTPS endpoint and optional bearer key.
 - Local project editing, video trimming, overlays, export, and library features work without a network connection.
 
-## Future Play signing
+## Production Play signing
 
 Create one 2048-bit RSA signing key and keep it private:
 
@@ -26,12 +27,16 @@ Configure these GitHub Actions secrets only in the repository's protected produc
 
 Optional Firebase/Veo repository variables:
 
-- `PIXOGI_VEO_BACKEND_URL`
-- `PIXOGI_FIREBASE_APP_ID`
-- `PIXOGI_FIREBASE_API_KEY`
-- `PIXOGI_FIREBASE_PROJECT_ID`
+- `PIXO_VEO_BACKEND_URL`
+- `PIXO_FIREBASE_APP_ID`
+- `PIXO_FIREBASE_API_KEY`
+- `PIXO_FIREBASE_PROJECT_ID`
 
-The signing key must not be committed to Git or shared in chat. Reuse the same key for later Play or APK releases so Android accepts updates.
+The upload key must not be committed to Git or shared in chat. Google Play App Signing manages the app signing key; the upload key is used only to sign bundles uploaded to Play.
+
+## Health Connect
+
+Pixo requests read-only access to steps and heart-rate records. It does not write health records and does not send Health Connect data to AI or video providers. Google Play requires a Health Apps declaration, a publicly accessible privacy policy, and an account with Health Connect declarations before publishing.
 
 ## Build commands
 

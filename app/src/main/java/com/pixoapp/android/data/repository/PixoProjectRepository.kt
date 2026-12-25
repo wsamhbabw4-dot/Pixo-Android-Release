@@ -1,4 +1,4 @@
-package com.aistudio.aivideocreator.vdxqtr.data.repository
+package com.pixoapp.android.data.repository
 
 import android.content.Context
 import java.io.File

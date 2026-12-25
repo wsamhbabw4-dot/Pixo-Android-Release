@@ -1,4 +1,4 @@
-package com.aistudio.aivideocreator.vdxqtr.ui.screens
+package com.pixoapp.android.ui.screens
 
 import android.app.Application
 import android.net.Uri
@@ -40,6 +40,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.health.connect.client.PermissionController
+import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.StepsRecord
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.Observer
@@ -53,21 +57,24 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
-import com.aistudio.aivideocreator.vdxqtr.R
-import com.aistudio.aivideocreator.vdxqtr.data.ai.AiProvider
-import com.aistudio.aivideocreator.vdxqtr.data.ai.AiRepository
-import com.aistudio.aivideocreator.vdxqtr.data.NetworkStatus
-import com.aistudio.aivideocreator.vdxqtr.data.repository.PixoProject
-import com.aistudio.aivideocreator.vdxqtr.data.repository.PixoProjectRepository
-import com.aistudio.aivideocreator.vdxqtr.data.video.VideoEditorRepository
-import com.aistudio.aivideocreator.vdxqtr.data.video.VeoGenerationWorker
-import com.aistudio.aivideocreator.vdxqtr.data.video.VideoExportWorker
+import com.pixoapp.android.R
+import com.pixoapp.android.data.ai.AiProvider
+import com.pixoapp.android.data.ai.AiRepository
+import com.pixoapp.android.data.NetworkStatus
+import com.pixoapp.android.data.repository.PixoProject
+import com.pixoapp.android.data.repository.PixoProjectRepository
+import com.pixoapp.android.data.video.VideoEditorRepository
+import com.pixoapp.android.data.video.VeoGenerationWorker
+import com.pixoapp.android.data.video.VideoExportWorker
 import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.rememberCoroutineScope
+import com.pixoapp.android.data.health.HealthRepository
+import com.pixoapp.android.data.health.HealthSummary
 import java.util.concurrent.TimeUnit
 
 private val STUDIO_SECTIONS = listOf(
@@ -551,6 +558,56 @@ fun HomeScreen(
     viewModel: HomeViewModel = viewModel(),
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val healthRepository = remember { HealthRepository(context) }
+    var healthSummary by remember { mutableStateOf<HealthSummary?>(null) }
+    var healthError by remember { mutableStateOf<String?>(null) }
+    val healthPermissions = setOf(
+        HealthPermission.getReadPermission(StepsRecord::class),
+        HealthPermission.getReadPermission(HeartRateRecord::class),
+    )
+    val healthPermissionLauncher = rememberLauncherForActivityResult(
+        PermissionController.createRequestPermissionResultContract(),
+    ) { granted ->
+        if (granted.containsAll(healthPermissions)) {
+            coroutineScope.launch {
+                healthError = null
+                healthSummary = try {
+                    healthRepository.readSummary()
+                } catch (_: Exception) {
+                    healthError = "تعذر قراءة بيانات الصحة من Health Connect."
+                    null
+                }
+            }
+        } else {
+            healthError = "لم تمنح إذن قراءة بيانات الصحة."
+        }
+    }
+    val coroutineScope = rememberCoroutineScope()
+    val healthRepository = remember { HealthRepository(context) }
+    var healthSummary by remember { mutableStateOf<HealthSummary?>(null) }
+    var healthError by remember { mutableStateOf<String?>(null) }
+    val healthPermissions = setOf(
+        HealthPermission.getReadPermission(StepsRecord::class),
+        HealthPermission.getReadPermission(HeartRateRecord::class),
+    )
+    val healthPermissionLauncher = rememberLauncherForActivityResult(
+        PermissionController.createRequestPermissionResultContract(),
+    ) { granted ->
+        if (granted.containsAll(healthPermissions)) {
+            coroutineScope.launch {
+                healthError = null
+                healthSummary = try {
+                    healthRepository.readSummary()
+                } catch (exception: Exception) {
+                    healthError = "تعذر قراءة بيانات الصحة من Health Connect."
+                    null
+                }
+            }
+        } else {
+            healthError = "لم تمنح إذن قراءة بيانات الصحة."
+        }
+    }
     val videoState by viewModel.videoState.collectAsState()
     val videoGenerationState by viewModel.videoGenerationState.collectAsState()
     val videoPicker = rememberLauncherForActivityResult(
@@ -664,6 +721,28 @@ fun HomeScreen(
                         onGenerateVideo = { prompt, ratio, resolution ->
                             withNotificationPermission {
                                 viewModel.generateVideo(prompt, ratio, resolution)
+                            }
+                        },
+                        healthSummary = healthSummary,
+                        healthError = healthError,
+                        onRequestHealthAccess = {
+                            coroutineScope.launch {
+                                if (!healthRepository.isAvailable()) {
+                                    healthError = "Health Connect غير مثبت أو غير متاح على هذا الجهاز."
+                                } else {
+                                    healthPermissionLauncher.launch(healthPermissions)
+                                }
+                            }
+                        },
+                        healthSummary = healthSummary,
+                        healthError = healthError,
+                        onRequestHealthAccess = {
+                            coroutineScope.launch {
+                                if (!healthRepository.isAvailable()) {
+                                    healthError = "Health Connect غير مثبت أو غير متاح على هذا الجهاز."
+                                } else {
+                                    healthPermissionLauncher.launch(healthPermissions)
+                                }
                             }
                         },
                     )
@@ -940,6 +1019,9 @@ private fun StudioWorkspace(
     onVideoTrimChange: (Long, Long) -> Unit,
     onExportVideo: () -> Unit,
     onGenerateVideo: (String, String, String) -> Unit,
+    healthSummary: HealthSummary?,
+    healthError: String?,
+    onRequestHealthAccess: () -> Unit,
 ) {
     var editingId by remember { mutableStateOf<String?>(null) }
     var title by remember { mutableStateOf("") }
@@ -957,8 +1039,38 @@ private fun StudioWorkspace(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "بيانات الصحة",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    if (healthSummary != null) {
+                        Text("خطوات اليوم: ${healthSummary.stepsToday}")
+                        Text(
+                            healthSummary.averageHeartRate?.let {
+                                "متوسط نبض القلب خلال 30 يوماً: ${it.toInt()} نبضة/دقيقة"
+                            } ?: "لا تتوفر قراءات نبض القلب.",
+                        )
+                    } else {
+                        Text("اقرأ الخطوات ونبض القلب من Health Connect بعد موافقتك.")
+                    }
+                    if (healthError != null) {
+                        Text(healthError, color = MaterialTheme.colorScheme.error)
+                    }
+                    Button(onClick = onRequestHealthAccess) {
+                        Text("اتصال Health Connect")
+                    }
+                }
+            }
+        }
+        item {
             Text(
-                text = "استوديو Pixo GI",
+                text = "استوديو Pixo",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
             )

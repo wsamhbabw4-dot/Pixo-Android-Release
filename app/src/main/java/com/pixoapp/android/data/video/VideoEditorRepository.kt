@@ -1,4 +1,4 @@
-package com.aistudio.aivideocreator.vdxqtr.data.video
+package com.pixoapp.android.data.video
 
 import android.content.ContentValues
 import android.content.Context
@@ -27,7 +27,7 @@ class VideoEditorRepository(private val context: Context) {
         val collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
         val projection = arrayOf(MediaStore.Video.Media._ID)
         val selection = "${MediaStore.Video.Media.RELATIVE_PATH} = ?"
-        val selectionArgs = arrayOf("${Environment.DIRECTORY_MOVIES}/Pixo GI/")
+        val selectionArgs = arrayOf("${Environment.DIRECTORY_MOVIES}/Pixo/")
         val sortOrder = "${MediaStore.Video.Media.DATE_ADDED} DESC"
         context.contentResolver.query(
             collection,
@@ -73,7 +73,7 @@ class VideoEditorRepository(private val context: Context) {
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, fileName)
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/Pixo GI")
+            put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/Pixo")
             put(MediaStore.Video.Media.IS_PENDING, 1)
         }
         val resolver = context.contentResolver

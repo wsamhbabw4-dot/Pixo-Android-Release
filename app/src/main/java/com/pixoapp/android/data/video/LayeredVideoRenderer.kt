@@ -1,4 +1,4 @@
-package com.aistudio.aivideocreator.vdxqtr.data.video
+package com.pixoapp.android.data.video
 
 import android.content.Context
 import android.net.Uri
@@ -16,7 +16,7 @@ import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
-import com.aistudio.aivideocreator.vdxqtr.data.video.VideoEditorRepository
+import com.pixoapp.android.data.video.VideoEditorRepository
 import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
