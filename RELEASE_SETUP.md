@@ -2,6 +2,9 @@
 
 This project is configured for one production Android package:
 `com.pixoapp.android`.
+The app's minimum Android version is Android 6.0 (API 23). Health Connect
+requires Android 8.0 (API 26) or later; its panel is only loaded on supported
+devices. Project editing and video tools remain available on Android 6 and 7.
 
 ## AI features
 

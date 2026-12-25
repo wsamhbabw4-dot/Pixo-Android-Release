@@ -1,6 +1,7 @@
 package com.pixoapp.android.ui.screens
 
 import android.app.Application
+import android.os.Build
 import android.net.Uri
 import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -41,10 +42,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.health.connect.client.PermissionController
-import androidx.health.connect.client.permission.HealthPermission
-import androidx.health.connect.client.records.HeartRateRecord
-import androidx.health.connect.client.records.StepsRecord
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.Observer
@@ -73,8 +70,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.pixoapp.android.data.health.HealthRepository
-import com.pixoapp.android.data.health.HealthSummary
 import java.util.concurrent.TimeUnit
 
 private val STUDIO_SECTIONS = listOf(
@@ -558,31 +553,6 @@ fun HomeScreen(
     viewModel: HomeViewModel = viewModel(),
 ) {
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
-    val healthRepository = remember { HealthRepository(context) }
-    var healthSummary by remember { mutableStateOf<HealthSummary?>(null) }
-    var healthError by remember { mutableStateOf<String?>(null) }
-    val healthPermissions = setOf(
-        HealthPermission.getReadPermission(StepsRecord::class),
-        HealthPermission.getReadPermission(HeartRateRecord::class),
-    )
-    val healthPermissionLauncher = rememberLauncherForActivityResult(
-        PermissionController.createRequestPermissionResultContract(),
-    ) { granted ->
-        if (granted.containsAll(healthPermissions)) {
-            coroutineScope.launch {
-                healthError = null
-                healthSummary = try {
-                    healthRepository.readSummary()
-                } catch (exception: Exception) {
-                    healthError = "تعذر قراءة بيانات الصحة من Health Connect."
-                    null
-                }
-            }
-        } else {
-            healthError = "لم تمنح إذن قراءة بيانات الصحة."
-        }
-    }
     val videoState by viewModel.videoState.collectAsState()
     val videoGenerationState by viewModel.videoGenerationState.collectAsState()
     val videoPicker = rememberLauncherForActivityResult(
@@ -696,17 +666,6 @@ fun HomeScreen(
                         onGenerateVideo = { prompt, ratio, resolution ->
                             withNotificationPermission {
                                 viewModel.generateVideo(prompt, ratio, resolution)
-                            }
-                        },
-                        healthSummary = healthSummary,
-                        healthError = healthError,
-                        onRequestHealthAccess = {
-                            coroutineScope.launch {
-                                if (!healthRepository.isAvailable()) {
-                                    healthError = "Health Connect غير مثبت أو غير متاح على هذا الجهاز."
-                                } else {
-                                    healthPermissionLauncher.launch(healthPermissions)
-                                }
                             }
                         },
                     )
@@ -983,9 +942,6 @@ private fun StudioWorkspace(
     onVideoTrimChange: (Long, Long) -> Unit,
     onExportVideo: () -> Unit,
     onGenerateVideo: (String, String, String) -> Unit,
-    healthSummary: HealthSummary?,
-    healthError: String?,
-    onRequestHealthAccess: () -> Unit,
 ) {
     var editingId by remember { mutableStateOf<String?>(null) }
     var title by remember { mutableStateOf("") }
@@ -1002,35 +958,8 @@ private fun StudioWorkspace(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = "بيانات الصحة",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    if (healthSummary != null) {
-                        Text("خطوات اليوم: ${healthSummary.stepsToday}")
-                        Text(
-                            healthSummary.averageHeartRate?.let {
-                                "متوسط نبض القلب خلال 30 يوماً: ${it.toInt()} نبضة/دقيقة"
-                            } ?: "لا تتوفر قراءات نبض القلب.",
-                        )
-                    } else {
-                        Text("اقرأ الخطوات ونبض القلب من Health Connect بعد موافقتك.")
-                    }
-                    if (healthError != null) {
-                        Text(healthError, color = MaterialTheme.colorScheme.error)
-                    }
-                    Button(onClick = onRequestHealthAccess) {
-                        Text("اتصال Health Connect")
-                    }
-                }
-            }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            item { HealthConnectPanel() }
         }
         item {
             Text(
