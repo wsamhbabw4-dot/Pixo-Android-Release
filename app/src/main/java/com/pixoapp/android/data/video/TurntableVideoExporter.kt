@@ -2,8 +2,8 @@ package com.pixoapp.android.data.video
 
 import android.content.Context
 import android.net.Uri
-import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
+import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
@@ -13,7 +13,6 @@ import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
-import com.pixoapp.android.data.video.VideoEditorRepository
 import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -48,7 +47,7 @@ class TurntableVideoExporter(
         )
             .setEffects(
                 Effects(
-                    emptyList<Effect>(),
+                    emptyList<AudioProcessor>(),
                     listOf(
                         Presentation.createForWidthAndHeight(
                             width,
