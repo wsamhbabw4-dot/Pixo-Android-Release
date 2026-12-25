@@ -25,6 +25,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.media3.common.util.UnstableApi
 import com.pixoapp.android.ui.screens.HelpFaqScreen
 import com.pixoapp.android.ui.screens.HomeScreen
 import com.pixoapp.android.ui.screens.PixelAnimationScreen
@@ -49,6 +50,7 @@ private data class PixoDestination(
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
+@UnstableApi
 @Composable
 fun PixoNavHost() {
     val navController = rememberNavController()
