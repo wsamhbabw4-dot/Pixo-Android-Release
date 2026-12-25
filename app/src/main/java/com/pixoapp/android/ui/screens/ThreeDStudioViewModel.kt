@@ -2,6 +2,7 @@ package com.pixoapp.android.ui.screens
 
 import android.app.Application
 import android.net.Uri
+import androidx.media3.common.util.UnstableApi
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.pixoapp.android.data.model.MeshyRepository
@@ -140,6 +141,7 @@ class ThreeDStudioViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
+    @UnstableApi
     fun exportTurntable(view: FilamentModelTextureView?, aspectRatio: String) {
         if (mutableState.value.isExporting) return
         if (view == null) {

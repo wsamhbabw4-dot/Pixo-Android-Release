@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
+import androidx.media3.common.util.UnstableApi
 import androidx.work.workDataOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -152,6 +153,7 @@ class VideoExportWorker(
     context: Context,
     parameters: WorkerParameters,
 ) : CoroutineWorker(context, parameters) {
+    @UnstableApi
     override suspend fun doWork(): Result {
         val preferences = applicationContext.getSharedPreferences(
             VideoWorkerState.PREFERENCES,
