@@ -11,6 +11,7 @@ devices. Project editing and video tools remain available on Android 6 and 7.
 - Gemini: enter a personal Gemini API key in the app's AI settings.
 - OpenAI: enter a personal OpenAI API key in the app's AI settings.
 - Custom provider: provide an HTTPS endpoint and optional bearer key.
+- Veo video generation: configure the HTTPS backend and Firebase App Check values below. The feature reports a configuration error until they are present.
 - Local project editing, video trimming, overlays, export, and library features work without a network connection.
 
 ## 3D studio
@@ -34,7 +35,7 @@ Configure these GitHub Actions secrets only in the repository's protected produc
 - `ANDROID_KEY_ALIAS`
 - `ANDROID_KEY_PASSWORD`
 
-Optional Firebase/Veo repository variables:
+Required repository variables for Veo video generation:
 
 - `PIXO_VEO_BACKEND_URL`
 - `PIXO_FIREBASE_APP_ID`
