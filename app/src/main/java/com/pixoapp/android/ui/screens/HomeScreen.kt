@@ -550,6 +550,7 @@ data class VideoGenerationUiState(
 
 @Composable
 fun HomeScreen(
+    onOpen3dStudio: () -> Unit,
     viewModel: HomeViewModel = viewModel(),
 ) {
     val context = LocalContext.current
@@ -668,6 +669,7 @@ fun HomeScreen(
                                 viewModel.generateVideo(prompt, ratio, resolution)
                             }
                         },
+                        onOpen3dStudio = onOpen3dStudio,
                     )
                 }
             }
@@ -942,6 +944,7 @@ private fun StudioWorkspace(
     onVideoTrimChange: (Long, Long) -> Unit,
     onExportVideo: () -> Unit,
     onGenerateVideo: (String, String, String) -> Unit,
+    onOpen3dStudio: () -> Unit,
 ) {
     var editingId by remember { mutableStateOf<String?>(null) }
     var title by remember { mutableStateOf("") }
@@ -972,6 +975,9 @@ private fun StudioWorkspace(
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
             )
+            Button(onClick = onOpen3dStudio) {
+                Text("افتح استوديو 3D")
+            }
         }
         item {
             Card(modifier = Modifier.fillMaxWidth()) {

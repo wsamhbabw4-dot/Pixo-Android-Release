@@ -12,6 +12,10 @@ Pixo does not upload Health Connect data to Pixo servers or include it in AI pro
 
 Gemini and OpenAI API keys are stored in encrypted app preferences. A user prompt and provider request are sent to the selected provider only when the user starts AI generation. Custom providers receive requests only as configured by the user.
 
+## 3D generation
+
+The Meshy API key is stored in encrypted app preferences. When the user requests model generation, the selected model category and prompt are sent to Meshy; Meshy returns a GLB model that Pixo downloads and stores locally. Meshy may charge the user's account or retain prompt/task data under its own terms. Imported GLB files and turntable videos are processed and stored locally.
+
 ## Video and project data
 
 Project and exported video files remain in Android app storage or in the MediaStore location selected by the app. Pixo does not require cloud account storage.

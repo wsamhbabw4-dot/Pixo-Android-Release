@@ -1,4 +1,4 @@
-name: Build signed Pixo Play bundle
+name: Build signed Pixo Play bundle and installable APK
 
 on:
   workflow_dispatch:
@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   build-release:
-    name: Build signed Android App Bundle
+    name: Build signed Android release packages
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -84,7 +84,7 @@ jobs:
           else
             gradle_command=gradle
           fi
-          "$gradle_command" --no-daemon clean bundleRelease \
+          "$gradle_command" --no-daemon clean testDebugUnitTest lint bundleRelease assembleRelease \
             -PpixoReleaseStoreFile="$PIXO_KEYSTORE_PATH" \
             -PpixoReleaseStorePassword="$STORE_PASSWORD" \
             -PpixoReleaseKeyAlias="$KEY_ALIAS" \
@@ -97,7 +97,9 @@ jobs:
       - name: Upload signed Play bundle
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: pixo-release-aab
-          path: app/build/outputs/bundle/release/app-release.aab
+          name: pixo-release-packages
+          path: |
+            app/build/outputs/bundle/release/app-release.aab
+            app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14

@@ -13,6 +13,12 @@ devices. Project editing and video tools remain available on Android 6 and 7.
 - Custom provider: provide an HTTPS endpoint and optional bearer key.
 - Local project editing, video trimming, overlays, export, and library features work without a network connection.
 
+## 3D studio
+
+The 3D studio imports GLB v2 files, previews them with Filament, and exports a turntable MP4 locally. 3D preview requires OpenGL ES 3.0; it is optional, so devices without it can still install and use the rest of the app. Text-to-3D generation uses the user's Meshy API account; the API key is saved encrypted on-device. Meshy may charge for generation according to the user's plan. Health Connect requires Android 8 (API 26) or later; the rest of the app supports Android 6 (API 23).
+
+The app includes ARM 32-bit and 64-bit support, but Redmi models differ in hardware and MIUI power-management behavior. For background video tasks, allow Pixo notifications and background activity/autostart in the device's battery settings where available. Compatibility should be verified on each target Redmi model before release.
+
 ## Production Play signing
 
 Create one 2048-bit RSA signing key and keep it private:
@@ -44,6 +50,8 @@ Pixo requests read-only access to steps and heart-rate records. It does not writ
 ## Build commands
 
 ```bash
-./gradlew clean testDebugUnitTest lint assembleRelease
-./gradlew clean bundleRelease
+gradle clean testDebugUnitTest lint assembleRelease
+gradle clean bundleRelease
 ```
+
+The GitHub Actions release workflow builds a signed Play AAB and an installable release APK. Both require the matching upload keystore secrets.

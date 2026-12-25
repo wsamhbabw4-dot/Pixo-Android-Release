@@ -134,6 +134,7 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.firebase.appcheck.playintegrity)
     implementation(libs.androidx.health.connect)
+    implementation(libs.filament.utils)
     implementation(libs.androidx.media3.transformer)
     implementation(libs.androidx.media3.effect)
     implementation(libs.androidx.media3.common)
