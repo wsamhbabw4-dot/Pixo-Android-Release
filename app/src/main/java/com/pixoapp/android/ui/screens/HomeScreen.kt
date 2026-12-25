@@ -31,6 +31,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,7 +73,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.rememberCoroutineScope
 import com.pixoapp.android.data.health.HealthRepository
 import com.pixoapp.android.data.health.HealthSummary
 import java.util.concurrent.TimeUnit
@@ -574,31 +574,6 @@ fun HomeScreen(
                 healthError = null
                 healthSummary = try {
                     healthRepository.readSummary()
-                } catch (_: Exception) {
-                    healthError = "تعذر قراءة بيانات الصحة من Health Connect."
-                    null
-                }
-            }
-        } else {
-            healthError = "لم تمنح إذن قراءة بيانات الصحة."
-        }
-    }
-    val coroutineScope = rememberCoroutineScope()
-    val healthRepository = remember { HealthRepository(context) }
-    var healthSummary by remember { mutableStateOf<HealthSummary?>(null) }
-    var healthError by remember { mutableStateOf<String?>(null) }
-    val healthPermissions = setOf(
-        HealthPermission.getReadPermission(StepsRecord::class),
-        HealthPermission.getReadPermission(HeartRateRecord::class),
-    )
-    val healthPermissionLauncher = rememberLauncherForActivityResult(
-        PermissionController.createRequestPermissionResultContract(),
-    ) { granted ->
-        if (granted.containsAll(healthPermissions)) {
-            coroutineScope.launch {
-                healthError = null
-                healthSummary = try {
-                    healthRepository.readSummary()
                 } catch (exception: Exception) {
                     healthError = "تعذر قراءة بيانات الصحة من Health Connect."
                     null
@@ -721,17 +696,6 @@ fun HomeScreen(
                         onGenerateVideo = { prompt, ratio, resolution ->
                             withNotificationPermission {
                                 viewModel.generateVideo(prompt, ratio, resolution)
-                            }
-                        },
-                        healthSummary = healthSummary,
-                        healthError = healthError,
-                        onRequestHealthAccess = {
-                            coroutineScope.launch {
-                                if (!healthRepository.isAvailable()) {
-                                    healthError = "Health Connect غير مثبت أو غير متاح على هذا الجهاز."
-                                } else {
-                                    healthPermissionLauncher.launch(healthPermissions)
-                                }
                             }
                         },
                         healthSummary = healthSummary,
