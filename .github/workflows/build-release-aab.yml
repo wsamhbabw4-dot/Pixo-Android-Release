@@ -94,6 +94,16 @@ jobs:
             -PpixoFirebaseApiKey="$FIREBASE_API_KEY" \
             -PpixoFirebaseProjectId="$FIREBASE_PROJECT_ID"
 
+      - name: Print lint report
+        if: always()
+        run: |
+          report=app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
+          if [[ -f "$report" ]]; then
+            cat "$report"
+          else
+            echo "No debug lint report was generated."
+          fi
+
       - name: Upload signed Play bundle
         uses: actions/upload-artifact@v7.0.2
         with:

@@ -1,6 +1,8 @@
 package com.pixoapp.android.data.health
 
 import android.content.Context
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.HeartRateRecord
@@ -15,6 +17,7 @@ data class HealthSummary(
     val averageHeartRate: Double?,
 )
 
+@RequiresApi(Build.VERSION_CODES.O)
 class HealthRepository(context: Context) {
     private val appContext = context.applicationContext
 

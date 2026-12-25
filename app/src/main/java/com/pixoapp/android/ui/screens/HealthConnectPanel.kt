@@ -1,6 +1,8 @@
 package com.pixoapp.android.ui.screens
 
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -27,6 +29,7 @@ import com.pixoapp.android.data.health.HealthSummary
 import kotlinx.coroutines.launch
 
 @Composable
+@RequiresApi(Build.VERSION_CODES.O)
 fun HealthConnectPanel() {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
