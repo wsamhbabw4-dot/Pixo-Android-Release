@@ -1,6 +1,7 @@
 package com.pixoapp.android.data.ai
 
 import android.content.Context
+import com.pixoapp.android.BuildConfig
 import com.pixoapp.android.data.NetworkStatus
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
@@ -28,7 +29,7 @@ class AiRepository(context: Context) {
     private val preferences = EncryptedSharedPreferences.create(
         context.applicationContext,
         "pixo_ai",
-        MasterKey.Builder(context)
+        MasterKey.Builder(appContext)
             .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
             .build(),
         EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
@@ -44,11 +45,9 @@ class AiRepository(context: Context) {
     }
 
     fun loadConfig(): Triple<AiProvider, String, String> {
-        val provider = try {
-            AiProvider.valueOf(preferences.getString("provider", AiProvider.GEMINI.name)!!)
-        } catch (_: Exception) {
-            AiProvider.GEMINI
-        }
+        val providerName = preferences.getString("provider", AiProvider.GEMINI.name)
+        val provider = AiProvider.entries.firstOrNull { it.name == providerName }
+            ?: AiProvider.GEMINI
         val apiKey = preferences.getString("api_key_${provider.name}", "") ?: ""
         val endpoint = preferences.getString("custom_endpoint", "") ?: ""
         return Triple(provider, apiKey, endpoint)
@@ -75,18 +74,20 @@ class AiRepository(context: Context) {
 
             val (endpoint, method, body, headers) = when (provider) {
                 AiProvider.GEMINI -> AiRequest(
-                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=$apiKey",
+                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
                     "POST",
                     JSONObject().put(
                         "contents",
                         JSONArray().put(
                             JSONObject().put(
                                 "parts",
-                                JSONArray().put(JSONObject().put("text", enhancedPrompt(prompt))),
+                                JSONArray().put(
+                                    JSONObject().put("text", enhancedPrompt(prompt, tier)),
+                                ),
                             ),
                         ),
                     ).toString(),
-                    emptyMap(),
+                    mapOf("x-goog-api-key" to apiKey),
                 )
                 AiProvider.OPENAI -> AiRequest(
                     "https://api.openai.com/v1/chat/completions",
@@ -97,7 +98,11 @@ class AiRepository(context: Context) {
                             "messages",
                             JSONArray()
                                 .put(JSONObject().put("role", "system").put("content", "أنت مخرج إبداعي محترف لتطبيق فيديو عربي. أنشئ وصفاً محتوياً قابلاً للتنفيذ."))
-                                .put(JSONObject().put("role", "user").put("content", enhancedPrompt(prompt))),
+                                .put(
+                                    JSONObject()
+                                        .put("role", "user")
+                                        .put("content", enhancedPrompt(prompt, tier)),
+                                ),
                         )
                         .toString(),
                     mapOf("Authorization" to "Bearer $apiKey"),
@@ -107,14 +112,17 @@ class AiRepository(context: Context) {
                         throw IllegalArgumentException("أدخل عنوان واجهة API المخصصة.")
                     }
                     val url = URL(customEndpoint)
-                    if (url.protocol != "https" && url.host !in setOf("localhost", "127.0.0.1")) {
+                    if (
+                        url.protocol != "https" &&
+                            !(BuildConfig.DEBUG && url.host in setOf("localhost", "127.0.0.1"))
+                    ) {
                         throw IllegalArgumentException("يجب أن يستخدم عنوان API اتصال HTTPS آمناً.")
                     }
                     AiRequest(
                         customEndpoint,
                         "POST",
                         JSONObject()
-                            .put("prompt", enhancedPrompt(prompt))
+                            .put("prompt", enhancedPrompt(prompt, tier))
                             .put("provider", "pixo-g-i")
                             .toString(),
                         if (apiKey.isBlank()) emptyMap() else mapOf("Authorization" to "Bearer $apiKey"),
@@ -125,8 +133,9 @@ class AiRepository(context: Context) {
             val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = method
                 connectTimeout = 30_000
-                readTimeout = 0
+                readTimeout = 120_000
                 doOutput = true
+                instanceFollowRedirects = false
                 setRequestProperty("Content-Type", "application/json")
                 headers.forEach { (key, value) -> setRequestProperty(key, value) }
             }
@@ -142,7 +151,7 @@ class AiRepository(context: Context) {
             }
         }
 
-    private fun enhancedPrompt(prompt: String): String {
+    private fun enhancedPrompt(prompt: String, tier: String): String {
         val instruction = when {
             prompt.contains("بناء الشخصيات") ->
                 "أنشئ ملف شخصية متكاملاً: الاسم والخلفية والدوافع والسمات والعيوب والقوس الدرامي والعلاقات والملابس والألوان وطريقة الكلام، مع وصف بصري ثابت قابل للاستخدام عبر المشاهد."
@@ -161,7 +170,13 @@ class AiRepository(context: Context) {
             else ->
                 "أنشئ مشروعاً إبداعياً عربياً متكاملاً وواضحاً: السيناريو، اللقطات، الإيقاع، النص، والهوية البصرية."
         }
-        return "$instruction الوصف المطلوب: $prompt"
+        val detailLevel = when (tier) {
+            "Fast" -> "قدّم نتيجة موجزة ومباشرة."
+            "Pro" -> "قدّم نتيجة مفصلة ومتوازنة."
+            "Ultra" -> "قدّم نتيجة شاملة وعميقة مع تفاصيل تنفيذية وأمثلة."
+            else -> "قدّم نتيجة واضحة ومتوازنة."
+        }
+        return "$instruction $detailLevel الوصف المطلوب: $prompt"
     }
 
     private fun parseResponse(provider: AiProvider, response: String): String {
