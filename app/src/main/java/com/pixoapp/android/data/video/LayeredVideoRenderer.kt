@@ -28,7 +28,7 @@ class LayeredVideoRenderer(
     private val context: Context,
     private val videoRepository: VideoEditorRepository,
 ) {
-    @OptIn(UnstableApi::class)
+    @UnstableApi
     suspend fun render(
         source: Uri,
         startMs: Long,
@@ -132,7 +132,7 @@ class LayeredVideoRenderer(
         }
     }
 
-    @OptIn(UnstableApi::class)
+    @UnstableApi
     private fun titleEffects(text: String): List<Effect> {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return emptyList()

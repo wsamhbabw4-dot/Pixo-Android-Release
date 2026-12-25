@@ -24,7 +24,7 @@ class TurntableVideoExporter(
     private val context: Context,
     private val videoRepository: VideoEditorRepository,
 ) {
-    @OptIn(UnstableApi::class)
+    @UnstableApi
     suspend fun export(frames: List<File>, aspectRatio: String): Uri {
         require(frames.size >= MIN_FRAME_COUNT) { "التقط عدداً كافياً من إطارات النموذج." }
         require(frames.all { it.isFile && it.length() > 0L }) {
