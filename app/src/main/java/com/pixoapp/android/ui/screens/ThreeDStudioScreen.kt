@@ -31,9 +31,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.runtime.key
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.media3.common.util.UnstableApi
 import com.pixoapp.android.data.model.ModelKind
 
 @Composable
+@UnstableApi
 fun ThreeDStudioScreen(
     onBack: () -> Unit,
     viewModel: ThreeDStudioViewModel = viewModel(),
