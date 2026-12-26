@@ -112,4 +112,4 @@ jobs:
         run: |
           rm -f "$RUNNER_TEMP/pixo-release.jks"
 
-          
+          [![Android Release Build](https://github.com/wsamhbabw4-dot/Pixo-Android-Release/actions/workflows/build-release-aab.yml/badge.svg)](https://github.com/wsamhbabw4-dot/Pixo-Android-Release/actions/workflows/build-release-aab.yml)
