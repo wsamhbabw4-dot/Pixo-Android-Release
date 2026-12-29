@@ -93,3 +93,23 @@ export async function verifyAppCheckToken(appCheck, token, expectedAppId, consum
     throw Object.assign(new Error("App verification failed."), { status: 401 });
   }
 }
+
+
+export async function enforceDiagnosticRateLimit(firestore, ownerUid, now = Date.now()) {
+  const windowMs = 60_000;
+  const bucket = Math.floor(now / windowMs);
+  const ownerKey = createHash("sha256").update(ownerUid, "utf8").digest("hex");
+  const reference = firestore.collection("veo_rate_limits").doc(`${ownerKey}_${bucket}`);
+  await firestore.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(reference);
+    const current = snapshot.exists ? snapshot.data() : {};
+    const requests = Number(current.diagnosticRequests || 0);
+    if (requests >= 4) {
+      throw Object.assign(new Error("Diagnostic test limit reached. Try again later."), { status: 429 });
+    }
+    transaction.set(reference, {
+      diagnosticRequests: requests + 1,
+      expiresAt: new Date((bucket + 2) * windowMs),
+    }, { merge: true });
+  });
+}
