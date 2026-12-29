@@ -55,4 +55,15 @@ test("Firestore emulator enforces concurrent quotas and operation ownership", {
     requireOperationOwner(firestore.collection("veo_operations"), operationName, "another-user"),
     { status: 404 },
   );
+
+  const emulatorHost = process.env.FIRESTORE_EMULATOR_HOST;
+  const unauthenticatedWrite = await fetch(
+    `http://${emulatorHost}/v1/projects/${projectId}/databases/(default)/documents/veo_operations?documentId=client-write-${randomUUID()}`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ fields: { ownerUid: { stringValue: "attacker" } } }),
+    },
+  );
+  assert.equal(unauthenticatedWrite.status, 403);
 });
