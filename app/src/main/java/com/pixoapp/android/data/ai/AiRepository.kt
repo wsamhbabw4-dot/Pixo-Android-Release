@@ -5,6 +5,7 @@ import com.pixoapp.android.BuildConfig
 import com.pixoapp.android.data.NetworkStatus
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
@@ -144,11 +145,23 @@ class AiRepository(context: Context) {
                 val code = connection.responseCode
                 val stream = if (code in 200..299) connection.inputStream else connection.errorStream
                 val response = stream?.use { input ->
-                    val bytes = input.readNBytes(MAX_RESPONSE_BYTES + 1)
-                    if (bytes.size > MAX_RESPONSE_BYTES) {
-                        throw IllegalStateException("استجابة مزود AI أكبر من الحد المسموح.")
+                    val buffer = ByteArray(8 * 1024)
+                    val output = ByteArrayOutputStream()
+                    var totalBytes = 0
+                    while (true) {
+                        val remaining = MAX_RESPONSE_BYTES + 1 - totalBytes
+                        if (remaining <= 0) {
+                            throw IllegalStateException("استجابة مزود AI أكبر من الحد المسموح.")
+                        }
+                        val bytesRead = input.read(buffer, 0, minOf(buffer.size, remaining))
+                        if (bytesRead == -1) break
+                        output.write(buffer, 0, bytesRead)
+                        totalBytes += bytesRead
+                        if (totalBytes > MAX_RESPONSE_BYTES) {
+                            throw IllegalStateException("استجابة مزود AI أكبر من الحد المسموح.")
+                        }
                     }
-                    bytes.toString(Charsets.UTF_8)
+                    output.toByteArray().toString(Charsets.UTF_8)
                 }.orEmpty()
                 if (code !in 200..299) {
                     throw IllegalStateException("فشل مزود AI برمز الاستجابة ($code).")
