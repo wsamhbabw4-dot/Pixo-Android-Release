@@ -55,6 +55,22 @@ jobs:
         working-directory: backend/veo
         run: npm test
 
+      - name: Set up JDK 25 for Firestore Emulator
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Test Veo against Firestore Emulator
+        working-directory: backend/veo
+        run: npx --yes firebase-tools@16.0.1 emulators:exec --only firestore --project demo-pixo-security --config firebase.json "npm test"
+
+      - name: Restore JDK 17 for Android build
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
       - name: Run unit tests, lint, and debug build
         run: |
           set -euo pipefail
