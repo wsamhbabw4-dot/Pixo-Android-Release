@@ -32,69 +32,36 @@ Each diagnostic request uses a limited-use App Check token and the authenticated
 
 ## Deploy the backend
 
-Use a billing-enabled Google Cloud project. Enable Cloud Run, Cloud Build,
-Artifact Registry, Secret Manager, and the Generative Language API. Restrict the
-Gemini API key to the Generative Language API and configure provider quotas and
-billing alerts.
+Use a billing-enabled Google Cloud project. First create the Firebase project,
+register `com.pixoapp.android`, enable Anonymous Authentication, and create the
+(default) Firestore database in the chosen region. Database location is difficult
+to change later, so this is intentionally a console decision.
+
+The repository includes a guarded deployment script. From the repository root,
+authenticate with both Google Cloud and Firebase CLI (`gcloud auth login` and
+`npx firebase-tools login`), then run:
 
 ```sh
-export GCP_PROJECT_ID="replace-with-your-gcp-project-id"
-export GCP_REGION="replace-with-your-region"
-export FIREBASE_APP_ID="replace-with-your-firebase-app-id"
+export GCP_PROJECT_ID="your-project-id"
 export FIREBASE_PROJECT_ID="$GCP_PROJECT_ID"
-
-gcloud config set project "$GCP_PROJECT_ID"
-# Authenticate the Firebase CLI before deploying the deny-by-default rules.
-(cd backend/veo && npx --yes firebase-tools@16.0.1 deploy --only firestore:rules \
-  --project "$GCP_PROJECT_ID" --config firebase.json)
-gcloud secrets create pixo-gemini-api-key
-read -rs -p 'Gemini API key: ' GEMINI_API_KEY
-printf '\n'
-printf '%s' "$GEMINI_API_KEY" | gcloud secrets versions add pixo-gemini-api-key \
-  --data-file=-
-unset GEMINI_API_KEY
-gcloud iam service-accounts create pixo-veo-runtime
-gcloud secrets add-iam-policy-binding pixo-gemini-api-key \
-  --member="serviceAccount:pixo-veo-runtime@${GCP_PROJECT_ID}.iam.gserviceaccount.com" \
-  --role=roles/secretmanager.secretAccessor
-gcloud projects add-iam-policy-binding "$GCP_PROJECT_ID" \
-  --member="serviceAccount:pixo-veo-runtime@${GCP_PROJECT_ID}.iam.gserviceaccount.com" \
-  --role=roles/datastore.user
-gcloud projects add-iam-policy-binding "$GCP_PROJECT_ID" \
-  --member="serviceAccount:pixo-veo-runtime@${GCP_PROJECT_ID}.iam.gserviceaccount.com" \
-  --role=roles/firebaseappcheck.tokenVerifier
-gcloud projects add-iam-policy-binding "$GCP_PROJECT_ID" \
-  --member="serviceAccount:pixo-veo-runtime@${GCP_PROJECT_ID}.iam.gserviceaccount.com" \
-  --role=roles/firebaseauth.viewer
-gcloud firestore fields ttls update expiresAt \
-  --collection-group=veo_rate_limits \
-  --database="(default)" \
-  --enable-ttl
-gcloud run deploy pixo-veo \
-  --source backend/veo \
-  --region "$GCP_REGION" \
-  --allow-unauthenticated \
-  --service-account="pixo-veo-runtime@${GCP_PROJECT_ID}.iam.gserviceaccount.com" \
-  --set-secrets GEMINI_API_KEY=pixo-gemini-api-key:latest \
-  --set-env-vars "FIREBASE_APP_ID=${FIREBASE_APP_ID},FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID}" \
-  --min 0 \
-  --max 3 \
-  --concurrency 20 \
-  --timeout 3600
+export GCP_REGION="your-region"
+export FIREBASE_APP_ID="your-firebase-android-app-id"
+# Optional: export GEMINI_API_KEY; otherwise the script prompts without echoing.
+bash backend/veo/deploy.sh
 ```
 
-Cloud Run must be public at the transport layer because mobile clients cannot use
-Google Cloud IAM credentials. The service itself verifies Firebase App Check on
-every generation, status, and download request. Generation and download requests
-use limited-use App Check tokens; the backend consumes these tokens and rejects
-replays. Firebase documents this replay-protection capability as a beta feature,
-so validate availability and latency in the target Firebase project before rollout. Status polling uses standard App Check tokens to avoid minting a fresh
-attestation for every poll. The runtime service account therefore needs the
-`roles/firebaseappcheck.tokenVerifier` role. The configured Cloud Run concurrency
-and instance maximum bound service-level parallelism but do not replace per-user
-concurrency limits or managed DDoS protection. Keep the Gemini API key restricted,
-monitor Cloud Run and Gemini quotas, and configure billing alerts; App Check is
-app attestation, not user authentication.
+The script checks project billing and the existing Firestore database before
+provisioning. It enables required APIs, deploys deny-by-default Firestore rules,
+stores the Gemini key in Secret Manager without putting it in shell arguments,
+creates the least-privilege runtime service account, enables TTL, and deploys
+Cloud Run with bounded instances and concurrency. It does not create a Firebase
+project, choose/create a Firestore database/location, configure Play Integrity,
+set billing budgets/quotas, or configure GitHub/Play Console. Those owner actions
+remain manual. Review the script before running it in a production project.
+
+Cloud Run is public at the transport layer because mobile clients cannot use
+Google Cloud IAM credentials. The service itself verifies Firebase App Check and
+Firebase Authentication ID tokens on protected requests.
 
 ## Production security requirements
 
