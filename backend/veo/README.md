@@ -82,7 +82,8 @@ Cloud Run must be public at the transport layer because mobile clients cannot us
 Google Cloud IAM credentials. The service itself verifies Firebase App Check on
 every generation, status, and download request. Generation and download requests
 use limited-use App Check tokens; the backend consumes these tokens and rejects
-replays. Status polling uses standard App Check tokens to avoid minting a fresh
+replays. Firebase documents this replay-protection capability as a beta feature,
+so validate availability and latency in the target Firebase project before rollout. Status polling uses standard App Check tokens to avoid minting a fresh
 attestation for every poll. The runtime service account therefore needs the
 `roles/firebaseappcheck.tokenVerifier` role. The configured Cloud Run concurrency
 and instance maximum bound service-level parallelism but do not replace per-user
