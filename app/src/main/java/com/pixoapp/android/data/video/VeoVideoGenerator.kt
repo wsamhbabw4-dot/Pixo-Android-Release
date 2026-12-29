@@ -47,7 +47,7 @@ class VeoVideoGenerator(private val context: Context) {
         onOperationCreated: (String) -> Unit = {},
     ): File {
         if (!NetworkStatus.isConnected(context)) {
-            throw IllegalStateException("توليد الفيديو بالذكاء الاصطناعي يحتاج اتصالاً بالإنترنت.")
+            throw RetryableVeoException("لا يوجد اتصال بالإنترنت حالياً؛ سيُستأنف توليد الفيديو عند عودة الاتصال.")
         }
         require(prompt.isNotBlank()) { "اكتب وصف الفيديو المطلوب." }
         require(prompt.length <= MAX_PROMPT_LENGTH) { "يجب ألا يتجاوز وصف الفيديو 2000 حرف." }
