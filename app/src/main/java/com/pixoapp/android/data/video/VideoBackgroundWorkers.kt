@@ -70,10 +70,12 @@ class VeoGenerationWorker(
             val videoUri = withContext(Dispatchers.IO) {
                 repository.saveToLibrary(completedFile)
             }
-            val durationMs = withContext(Dispatchers.IO) { repository.durationMs(videoUri) }
+            // Persist the library URI immediately so a retry after process death
+            // does not create a duplicate video for an already-saved Veo result.
             if (!preferences.edit().putString(videoKey, videoUri.toString()).commit()) {
                 throw IOException("تعذر حفظ حالة فيديو Veo.")
             }
+            val durationMs = withContext(Dispatchers.IO) { repository.durationMs(videoUri) }
             VideoExportNotifier.show(
                 applicationContext,
                 "اكتمل إنشاء الفيديو",

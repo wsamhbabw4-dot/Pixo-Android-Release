@@ -1,21 +1,82 @@
-import { createPublicKey, verify } from "node:crypto";
+import { applicationDefault, getApps, initializeApp } from "firebase-admin/app";
+import { getAppCheck } from "firebase-admin/app-check";
+import { getAuth } from "firebase-admin/auth";
+import { getFirestore } from "firebase-admin/firestore";
+import { enforceUserRateLimit, requireOperationOwner, saveOperationOwner, verifyAppCheckToken, verifyFirebaseUser } from "./identity.js";
 import { createServer } from "node:http";
-import { Readable } from "node:stream";
+import { Readable, Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 
 const port = Number(process.env.PORT || 8080);
 const apiKey = process.env.GEMINI_API_KEY;
-const projectNumber = process.env.FIREBASE_PROJECT_NUMBER;
 const appId = process.env.FIREBASE_APP_ID;
+const firebaseProjectId = process.env.FIREBASE_PROJECT_ID;
+let firebaseServices;
 const apiBase = "https://generativelanguage.googleapis.com/v1beta";
-const jwksUrl = "https://firebaseappcheck.googleapis.com/v1/jwks";
 const maxRequestBytes = 16 * 1024;
-let cachedKeys;
-let keysExpireAt = 0;
+const maxProviderJsonBytes = 1024 * 1024;
+const maxVideoBytes = 200 * 1024 * 1024;
+const rateLimitWindowMs = 60_000;
+const rateLimitMaxRequests = 90;
+const generationLimitMaxRequests = 4;
+const clientRequests = new Map();
+
+function getFirebaseServices() {
+  if (!firebaseProjectId) {
+    throw new Error("FIREBASE_PROJECT_ID must be configured for Veo user authentication.");
+  }
+  if (!firebaseServices) {
+    const app = getApps().find((candidate) => candidate.name === "pixo-veo-backend")
+      || initializeApp({
+        credential: applicationDefault(),
+        projectId: firebaseProjectId,
+      }, "pixo-veo-backend");
+    const firestore = getFirestore(app);
+    firebaseServices = {
+      app,
+      appCheck: getAppCheck(app),
+      auth: getAuth(app),
+      firestore,
+      operations: firestore.collection("veo_operations"),
+    };
+  }
+  return firebaseServices;
+}
+
+function enforceRateLimit(request, response, pathname) {
+  const address = request.socket.remoteAddress || "unknown";
+  const now = Date.now();
+  const current = clientRequests.get(address) || { startedAt: now, count: 0, generations: 0 };
+  if (!clientRequests.has(address) && clientRequests.size >= 10_000) {
+    for (const [key, value] of clientRequests) {
+      if (now - value.startedAt >= rateLimitWindowMs) clientRequests.delete(key);
+    }
+    if (clientRequests.size >= 10_000) {
+      const oldestAddress = clientRequests.keys().next().value;
+      if (oldestAddress !== undefined) clientRequests.delete(oldestAddress);
+    }
+  }
+  if (now - current.startedAt >= rateLimitWindowMs) {
+    current.startedAt = now;
+    current.count = 0;
+    current.generations = 0;
+  }
+  current.count += 1;
+  if (pathname === "/v1/videos" && request.method === "POST") current.generations += 1;
+  clientRequests.set(address, current);
+  if (current.count > rateLimitMaxRequests || current.generations > generationLimitMaxRequests) {
+    response.setHeader("retry-after", "60");
+    sendJson(response, 429, { error: "Rate limit exceeded. Try again later." });
+    return false;
+  }
+  return true;
+}
 
 function sendJson(response, status, body) {
   response.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
   });
   response.end(JSON.stringify(body));
 }
@@ -35,57 +96,13 @@ async function readJson(request) {
   }
 }
 
-async function appCheckKeys() {
-  if (cachedKeys && Date.now() < keysExpireAt) return cachedKeys;
-  const response = await fetch(jwksUrl, { signal: AbortSignal.timeout(10_000) });
-  if (!response.ok) throw new Error("App Check key service is unavailable.");
-  const jwks = await response.json();
-  cachedKeys = new Map(jwks.keys.map((key) => [key.kid, key]));
-  keysExpireAt = Date.now() + 60 * 60 * 1000;
-  return cachedKeys;
-}
-
-async function verifyAppCheck(request) {
-  if (!projectNumber || !appId) throw new Error("App Check is not configured.");
-  const token = request.headers["x-firebase-appcheck"];
-  if (typeof token !== "string") throw Object.assign(new Error("App verification required."), { status: 401 });
-  const parts = token.split(".");
-  if (parts.length !== 3) throw Object.assign(new Error("Invalid app verification token."), { status: 401 });
-  let header;
-  let claims;
-  try {
-    header = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
-    claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
-  } catch {
-    throw Object.assign(new Error("Invalid app verification token."), { status: 401 });
-  }
-  if (!header || typeof header !== "object" || !claims || typeof claims !== "object") {
-    throw Object.assign(new Error("Invalid app verification token."), { status: 401 });
-  }
-  if (header.alg !== "RS256" || typeof header.kid !== "string") {
-    throw Object.assign(new Error("Invalid app verification token."), { status: 401 });
-  }
-  const key = (await appCheckKeys()).get(header.kid);
-  const signatureValid = key && verify(
-    "RSA-SHA256",
-    Buffer.from(`${parts[0]}.${parts[1]}`),
-    createPublicKey({ key, format: "jwk" }),
-    Buffer.from(parts[2], "base64url"),
+async function verifyAppCheck(firebase, request, consume = false) {
+  await verifyAppCheckToken(
+    firebase.appCheck,
+    request.headers["x-firebase-appcheck"],
+    appId,
+    consume,
   );
-  const audience = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-  const nowSeconds = Math.floor(Date.now() / 1000);
-  if (
-    !signatureValid ||
-    claims.iss !== `https://firebaseappcheck.googleapis.com/${projectNumber}` ||
-    !audience.includes(`projects/${projectNumber}`) ||
-    claims.sub !== appId ||
-    !Number.isFinite(claims.exp) ||
-    claims.exp <= nowSeconds ||
-    !Number.isFinite(claims.iat) ||
-    claims.iat > nowSeconds + 60
-  ) {
-    throw Object.assign(new Error("App verification failed."), { status: 401 });
-  }
 }
 
 function validateOperationName(name) {
@@ -98,6 +115,28 @@ function validateOperationName(name) {
   return name;
 }
 
+async function readLimitedText(response, limit) {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) {
+        await reader.cancel();
+        throw Object.assign(new Error("The provider response is too large."), { status: 502 });
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, size).toString("utf8");
+}
+
 async function geminiJson(url, body) {
   const response = await fetch(url, {
     method: body ? "POST" : "GET",
@@ -106,9 +145,18 @@ async function geminiJson(url, body) {
       ...(body ? { "content-type": "application/json" } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
+    redirect: "error",
     signal: AbortSignal.timeout(60_000),
   });
-  const text = await response.text();
+  const contentType = response.headers.get("content-type") || "";
+  if (!contentType.toLowerCase().includes("application/json")) {
+    throw Object.assign(new Error("The video provider returned an unexpected response type."), { status: 502 });
+  }
+  const declaredLength = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > maxProviderJsonBytes) {
+    throw Object.assign(new Error("The provider response is too large."), { status: 502 });
+  }
+  const text = await readLimitedText(response, maxProviderJsonBytes);
   let data;
   try {
     data = JSON.parse(text);
@@ -123,11 +171,26 @@ async function geminiJson(url, body) {
 }
 
 async function route(request, response) {
-  const url = new URL(request.url, `http://${request.headers.host || "localhost"}`);
+  const url = new URL(request.url, "http://localhost");
   if (request.method === "GET" && url.pathname === "/healthz") {
     return sendJson(response, 200, { status: "ok" });
   }
-  await verifyAppCheck(request);
+  if (!enforceRateLimit(request, response, url.pathname)) return;
+  const appCheckToken = request.headers["x-firebase-appcheck"];
+  if (
+    typeof appCheckToken !== "string" ||
+    appCheckToken.split(".").length !== 3 ||
+    appCheckToken.split(".").some((part) => part.length === 0)
+  ) {
+    throw Object.assign(new Error("App verification required."), { status: 401 });
+  }
+  const firebase = getFirebaseServices();
+  const consumeAppCheckToken =
+    (request.method === "POST" && url.pathname === "/v1/videos") ||
+    (request.method === "GET" && url.pathname === "/v1/videos/download");
+  await verifyAppCheck(firebase, request, consumeAppCheckToken);
+  const ownerUid = await verifyFirebaseUser(firebase.auth, request);
+  await enforceUserRateLimit(firebase.firestore, ownerUid, request, url.pathname);
 
   if (request.method === "POST" && url.pathname === "/v1/videos") {
     const body = await readJson(request);
@@ -150,11 +213,14 @@ async function route(request, response) {
     if (typeof operation.name !== "string") {
       throw Object.assign(new Error("The provider did not return an operation name."), { status: 502 });
     }
-    return sendJson(response, 202, { name: validateOperationName(operation.name) });
+    const name = validateOperationName(operation.name);
+    await saveOperationOwner(firebase.operations, name, ownerUid);
+    return sendJson(response, 202, { name });
   }
 
   if (request.method === "GET" && url.pathname === "/v1/videos/status") {
     const name = validateOperationName(url.searchParams.get("name"));
+    await requireOperationOwner(firebase.operations, name, ownerUid);
     const operation = await geminiJson(`${apiBase}/${name}`);
     if (operation.error) {
       return sendJson(response, 200, {
@@ -167,24 +233,58 @@ async function route(request, response) {
 
   if (request.method === "GET" && url.pathname === "/v1/videos/download") {
     const name = validateOperationName(url.searchParams.get("name"));
+    await requireOperationOwner(firebase.operations, name, ownerUid);
     const operation = await geminiJson(`${apiBase}/${name}`);
     const videoUri = operation.response?.generateVideoResponse?.generatedSamples?.[0]?.video?.uri;
     if (!operation.done || typeof videoUri !== "string") {
       throw Object.assign(new Error("Generated video is not ready."), { status: 409 });
     }
-    const videoResponse = await fetch(videoUri, {
+    let parsedVideoUri;
+    try {
+      parsedVideoUri = new URL(videoUri);
+    } catch {
+      throw Object.assign(new Error("The video provider returned an invalid download URL."), { status: 502 });
+    }
+    if (parsedVideoUri.protocol !== "https:" ||
+        parsedVideoUri.hostname !== "generativelanguage.googleapis.com" ||
+        parsedVideoUri.port) {
+      throw Object.assign(new Error("The video provider returned an untrusted download host."), { status: 502 });
+    }
+    const videoResponse = await fetch(parsedVideoUri, {
       headers: { "x-goog-api-key": apiKey },
+      redirect: "error",
       signal: AbortSignal.timeout(10 * 60 * 1000),
     });
     if (!videoResponse.ok || !videoResponse.body) {
       throw Object.assign(new Error("Unable to download the generated video."), { status: 502 });
     }
+    const videoType = (videoResponse.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    const declaredVideoLength = Number(videoResponse.headers.get("content-length"));
+    if (
+      videoType !== "video/mp4" ||
+      (Number.isFinite(declaredVideoLength) && declaredVideoLength > maxVideoBytes)
+    ) {
+      await videoResponse.body.cancel();
+      throw Object.assign(new Error("The video provider returned an unsupported or oversized file."), { status: 502 });
+    }
+    let downloadedBytes = 0;
+    const sizeGuard = new Transform({
+      transform(chunk, encoding, callback) {
+        downloadedBytes += chunk.length;
+        if (downloadedBytes > maxVideoBytes) {
+          callback(Object.assign(new Error("The generated video exceeds the download limit."), { status: 502 }));
+          return;
+        }
+        callback(null, chunk);
+      },
+    });
     response.writeHead(200, {
       "content-type": "video/mp4",
       "content-disposition": 'attachment; filename="pixo-veo.mp4"',
       "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
     });
-    Readable.fromWeb(videoResponse.body).pipe(response);
+    await pipeline(Readable.fromWeb(videoResponse.body), sizeGuard, response);
     return;
   }
 
@@ -193,16 +293,26 @@ async function route(request, response) {
 
 if (!apiKey) throw new Error("GEMINI_API_KEY must be provided by Secret Manager.");
 
-createServer((request, response) => {
+const server = createServer((request, response) => {
   route(request, response).catch((error) => {
     if (response.headersSent) {
       response.destroy(error);
       return;
     }
     const status = Number.isInteger(error.status) ? error.status : 500;
-    if (status >= 500) console.error(error.message);
-    sendJson(response, status, { error: error.message || "Unexpected server error." });
+    if (status >= 500) {
+      console.error("Pixo Veo request failed:", error.name || "Error", status);
+    }
+    if (status === 429) response.setHeader("retry-after", "60");
+    const message = status >= 500
+      ? "The service could not complete the request. Try again later."
+      : error.message || "The request could not be completed.";
+    sendJson(response, status, { error: message });
   });
-}).listen(port, "0.0.0.0", () => {
+});
+server.headersTimeout = 15_000;
+server.requestTimeout = 30_000;
+server.keepAliveTimeout = 5_000;
+server.listen(port, "0.0.0.0", () => {
   console.log(`Pixo Veo backend listening on ${port}`);
 });

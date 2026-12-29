@@ -20,36 +20,34 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.media3.common.util.UnstableApi
 import com.pixoapp.android.ui.screens.HelpFaqScreen
 import com.pixoapp.android.ui.screens.HomeScreen
 import com.pixoapp.android.ui.screens.PixelAnimationScreen
+import com.pixoapp.android.ui.screens.SettingsScreen
 import com.pixoapp.android.ui.screens.ThreeDStudioScreen
 
 private const val HOME_ROUTE = "home"
 private const val DRAW_ROUTE = "pixel_animation"
 private const val THREE_D_ROUTE = "studio_3d"
 private const val HELP_ROUTE = "help"
+private const val SETTINGS_ROUTE = "settings"
 private val TABLET_RAIL_WIDTH = 600.dp
 private val DESTINATIONS = listOf(
-    PixoDestination(HOME_ROUTE, "الرئيسية", "P"),
-    PixoDestination(DRAW_ROUTE, "الرسم", "ر"),
+    PixoDestination(HOME_ROUTE, "الرئيسية", "⌂"),
+    PixoDestination(DRAW_ROUTE, "الرسم", "✎"),
     PixoDestination(THREE_D_ROUTE, "استوديو 3D", "3D"),
-    PixoDestination(HELP_ROUTE, "المساعدة", "؟"),
+    PixoDestination(SETTINGS_ROUTE, "الإعدادات", "⚙"),
 )
 
-private data class PixoDestination(
-    val route: String,
-    val label: String,
-    val mark: String,
-)
+private data class PixoDestination(val route: String, val label: String, val mark: String)
 
-@OptIn(ExperimentalMaterial3Api::class, UnstableApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
+@androidx.media3.common.util.UnstableApi
 @Composable
 fun PixoNavHost() {
     val navController = rememberNavController()
@@ -63,11 +61,7 @@ fun PixoNavHost() {
             topBar = {
                 CenterAlignedTopAppBar(
                     title = {
-                        Text(
-                            "Pixo",
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
+                        Text("Pixo", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     },
                     actions = {
                         TextButton(onClick = { navigateTo(navController, HELP_ROUTE) }) {
@@ -91,11 +85,7 @@ fun PixoNavHost() {
                 }
             },
         ) { contentPadding ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(contentPadding),
-            ) {
+            Row(Modifier.fillMaxSize().padding(contentPadding)) {
                 if (wideLayout) {
                     NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
                         DESTINATIONS.forEach { destination ->
@@ -108,42 +98,31 @@ fun PixoNavHost() {
                         }
                     }
                 }
-                PixoRoutes(
-                    navController = navController,
-                    modifier = Modifier.weight(1f),
-                )
+                PixoRoutes(navController = navController, modifier = Modifier.weight(1f))
             }
         }
     }
 }
 
+@androidx.media3.common.util.UnstableApi
 @Composable
 private fun PixoRoutes(navController: NavHostController, modifier: Modifier = Modifier) {
-    NavHost(
-        navController = navController,
-        startDestination = HOME_ROUTE,
-        modifier = modifier,
-    ) {
+    NavHost(navController = navController, startDestination = HOME_ROUTE, modifier = modifier) {
         composable(HOME_ROUTE) {
             HomeScreen(onOpen3dStudio = { navigateTo(navController, THREE_D_ROUTE) })
         }
-        composable(DRAW_ROUTE) {
-            PixelAnimationScreen()
-        }
+        composable(DRAW_ROUTE) { PixelAnimationScreen() }
         composable(THREE_D_ROUTE) {
             ThreeDStudioScreen(onBack = { navigateTo(navController, HOME_ROUTE) })
         }
-        composable(HELP_ROUTE) {
-            HelpFaqScreen()
-        }
+        composable(HELP_ROUTE) { HelpFaqScreen() }
+        composable(SETTINGS_ROUTE) { SettingsScreen() }
     }
 }
 
 private fun navigateTo(navController: NavHostController, route: String) {
     navController.navigate(route) {
-        popUpTo(navController.graph.findStartDestination().id) {
-            saveState = true
-        }
+        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true
         restoreState = true
     }

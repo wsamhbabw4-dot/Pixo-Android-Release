@@ -5,7 +5,7 @@ import com.pixoapp.android.BuildConfig
 import com.pixoapp.android.data.NetworkStatus
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
-import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +68,7 @@ class AiRepository(context: Context) {
                 throw IllegalStateException("ميزات الذكاء الاصطناعي تحتاج اتصالاً بالإنترنت.")
             }
             if (prompt.isBlank()) throw IllegalArgumentException("أدخل وصفاً للإبداع.")
+            if (prompt.length > MAX_PROMPT_LENGTH) throw IllegalArgumentException("يجب ألا يتجاوز الوصف 20000 حرف.")
             if (provider != AiProvider.CUSTOM && apiKey.isBlank()) {
                 throw IllegalArgumentException("أدخل مفتاح API للمزود المحدد.")
             }
@@ -111,15 +112,9 @@ class AiRepository(context: Context) {
                     if (customEndpoint.isBlank()) {
                         throw IllegalArgumentException("أدخل عنوان واجهة API المخصصة.")
                     }
-                    val url = URL(customEndpoint)
-                    if (
-                        url.protocol != "https" &&
-                            !(BuildConfig.DEBUG && url.host in setOf("localhost", "127.0.0.1"))
-                    ) {
-                        throw IllegalArgumentException("يجب أن يستخدم عنوان API اتصال HTTPS آمناً.")
-                    }
+                    val url = parseCustomEndpoint(customEndpoint)
                     AiRequest(
-                        customEndpoint,
+                        url.toExternalForm(),
                         "POST",
                         JSONObject()
                             .put("prompt", enhancedPrompt(prompt, tier))
@@ -143,13 +138,38 @@ class AiRepository(context: Context) {
                 connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode
                 val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-                val response = stream?.bufferedReader()?.use(BufferedReader::readText) ?: ""
-                if (code !in 200..299) throw IllegalStateException("فشل مزود AI (${code}): $response")
+                val response = stream?.use { input ->
+                    val buffer = ByteArray(8 * 1024)
+                    val output = ByteArrayOutputStream()
+                    var totalBytes = 0
+                    while (true) {
+                        val remaining = MAX_RESPONSE_BYTES + 1 - totalBytes
+                        if (remaining <= 0) {
+                            throw IllegalStateException("استجابة مزود AI أكبر من الحد المسموح.")
+                        }
+                        val bytesRead = input.read(buffer, 0, minOf(buffer.size, remaining))
+                        if (bytesRead == -1) break
+                        output.write(buffer, 0, bytesRead)
+                        totalBytes += bytesRead
+                        if (totalBytes > MAX_RESPONSE_BYTES) {
+                            throw IllegalStateException("استجابة مزود AI أكبر من الحد المسموح.")
+                        }
+                    }
+                    output.toByteArray().toString(Charsets.UTF_8)
+                }.orEmpty()
+                if (code !in 200..299) {
+                    throw IllegalStateException("فشل مزود AI برمز الاستجابة ($code).")
+                }
                 AiResult(parseResponse(provider, response), provider)
             } finally {
                 connection.disconnect()
             }
         }
+
+    private companion object {
+        const val MAX_PROMPT_LENGTH = 20_000
+        const val MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+    }
 
     private fun enhancedPrompt(prompt: String, tier: String): String {
         val instruction = when {
@@ -202,6 +222,37 @@ class AiRepository(context: Context) {
         }
         if (text.isBlank()) throw IllegalStateException("استجاب المزود من دون نص قابل للاستخدام.")
         return text.trim()
+    }
+}
+
+private fun parseCustomEndpoint(value: String): URL {
+    if (value.length > 2_048) {
+        throw IllegalArgumentException("عنوان API المخصص أطول من الحد المسموح.")
+    }
+    val uri = try {
+        java.net.URI(value.trim())
+    } catch (error: Exception) {
+        throw IllegalArgumentException("عنوان API المخصص غير صالح.", error)
+    }
+    val host = uri.host
+    val isDebugLoopback = BuildConfig.DEBUG &&
+        host in setOf("localhost", "127.0.0.1") &&
+        uri.scheme.equals("http", ignoreCase = true)
+    if (
+        !uri.isAbsolute ||
+        uri.isOpaque ||
+        host.isNullOrBlank() ||
+        uri.userInfo != null ||
+        uri.fragment != null ||
+        (!uri.scheme.equals("https", ignoreCase = true) && !isDebugLoopback) ||
+        (uri.port != -1 && uri.port !in 1..65_535)
+    ) {
+        throw IllegalArgumentException("يجب أن يستخدم عنوان API اتصال HTTPS آمناً دون بيانات اعتماد مضمنة.")
+    }
+    return try {
+        uri.toURL()
+    } catch (error: Exception) {
+        throw IllegalArgumentException("عنوان API المخصص غير صالح.", error)
     }
 }
 

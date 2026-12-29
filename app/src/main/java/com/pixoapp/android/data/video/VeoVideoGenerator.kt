@@ -7,7 +7,9 @@ import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.appcheck.FirebaseAppCheck
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -22,20 +24,25 @@ class RetryableVeoException(message: String, cause: Throwable? = null) :
     java.io.IOException(message, cause)
 
 class VeoVideoGenerator(private val context: Context) {
-    private val firebaseAppCheck by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+    private val firebaseApp by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         val options = FirebaseOptions.Builder()
             .setApplicationId(BuildConfig.FIREBASE_APP_ID)
             .setApiKey(BuildConfig.FIREBASE_API_KEY)
             .setProjectId(BuildConfig.FIREBASE_PROJECT_ID)
             .build()
-        val app = synchronized(FirebaseApp::class.java) {
+        synchronized(FirebaseApp::class.java) {
             FirebaseApp.getApps(context).firstOrNull { it.name == FIREBASE_APP_NAME }
                 ?: FirebaseApp.initializeApp(context, options, FIREBASE_APP_NAME)
-                ?: throw IllegalStateException("تعذر تهيئة Firebase App Check.")
+                ?: throw IllegalStateException("تعذر تهيئة Firebase.")
         }
-        FirebaseAppCheck.getInstance(app).also {
+    }
+    private val firebaseAppCheck by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        FirebaseAppCheck.getInstance(firebaseApp).also {
             it.installAppCheckProviderFactory(PlayIntegrityAppCheckProviderFactory.getInstance())
         }
+    }
+    private val firebaseAuth by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        FirebaseAuth.getInstance(firebaseApp)
     }
 
     suspend fun generate(
@@ -47,7 +54,7 @@ class VeoVideoGenerator(private val context: Context) {
         onOperationCreated: (String) -> Unit = {},
     ): File {
         if (!NetworkStatus.isConnected(context)) {
-            throw IllegalStateException("توليد الفيديو بالذكاء الاصطناعي يحتاج اتصالاً بالإنترنت.")
+            throw RetryableVeoException("لا يوجد اتصال بالإنترنت حالياً؛ سيُستأنف توليد الفيديو عند عودة الاتصال.")
         }
         require(prompt.isNotBlank()) { "اكتب وصف الفيديو المطلوب." }
         require(prompt.length <= MAX_PROMPT_LENGTH) { "يجب ألا يتجاوز وصف الفيديو 2000 حرف." }
@@ -100,7 +107,8 @@ class VeoVideoGenerator(private val context: Context) {
     private fun requestJson(url: String, body: String? = null): JSONObject {
         val connection = openConnection(url, body != null)
         try {
-            connection.setRequestProperty("X-Firebase-AppCheck", appCheckToken())
+            connection.setRequestProperty("X-Firebase-AppCheck", appCheckToken(limitedUse = body != null))
+            connection.setRequestProperty("Authorization", "Bearer ${firebaseAuthToken()}")
             if (body != null) {
                 connection.setRequestProperty("Content-Type", "application/json")
                 connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
@@ -116,7 +124,8 @@ class VeoVideoGenerator(private val context: Context) {
         val connection = openConnection(url, false)
         val output = File.createTempFile("pixo-veo-", ".mp4", context.cacheDir)
         try {
-            connection.setRequestProperty("X-Firebase-AppCheck", appCheckToken())
+            connection.setRequestProperty("X-Firebase-AppCheck", appCheckToken(limitedUse = true))
+            connection.setRequestProperty("Authorization", "Bearer ${firebaseAuthToken()}")
             val responseCode = connection.responseCode
             if (responseCode !in 200..299) {
                 val message = readError(connection)
@@ -130,10 +139,33 @@ class VeoVideoGenerator(private val context: Context) {
                 }
                 throw IllegalStateException("تعذر تنزيل فيديو Veo ($responseCode): $message")
             }
+            val contentType = connection.contentType?.substringBefore(';')?.trim()?.lowercase()
+            if (contentType != "video/mp4") {
+                throw IllegalStateException("أعاد خادم Veo نوع ملف غير متوقع؛ تم رفض التنزيل.")
+            }
+            val declaredLength = connection.contentLength.toLong()
+            if (declaredLength > MAX_VIDEO_BYTES) {
+                throw IllegalStateException("حجم فيديو Veo يتجاوز الحد المسموح.")
+            }
             connection.inputStream.use { input ->
-                output.outputStream().use { destination -> input.copyTo(destination) }
+                output.outputStream().use { destination ->
+                    val buffer = ByteArray(64 * 1024)
+                    var totalBytes = 0L
+                    while (true) {
+                        val bytesRead = input.read(buffer)
+                        if (bytesRead == -1) break
+                        totalBytes += bytesRead
+                        if (totalBytes > MAX_VIDEO_BYTES) {
+                            throw IllegalStateException("حجم فيديو Veo يتجاوز الحد المسموح.")
+                        }
+                        destination.write(buffer, 0, bytesRead)
+                    }
+                }
             }
             if (output.length() == 0L) throw IllegalStateException("ملف الفيديو الناتج فارغ.")
+            if (declaredLength >= 0 && output.length() != declaredLength) {
+                throw IllegalStateException("اكتمل تنزيل فيديو Veo بحجم غير مطابق؛ أُلغيت العملية.")
+            }
             return output
         } catch (exception: Exception) {
             output.delete()
@@ -148,13 +180,14 @@ class VeoVideoGenerator(private val context: Context) {
             requestMethod = if (hasBody) "POST" else "GET"
             connectTimeout = 30_000
             readTimeout = if (url.contains("/download")) VIDEO_READ_TIMEOUT_MS else 60_000
+            instanceFollowRedirects = false
             if (hasBody) doOutput = true
         }
 
     private fun readResponse(connection: HttpURLConnection): String {
         val code = connection.responseCode
         val response = if (code in 200..299) {
-            connection.inputStream.bufferedReader().use { it.readText() }
+            connection.inputStream.use { it.readLimitedText(MAX_PROVIDER_JSON_BYTES) }
         } else {
             readError(connection)
         }
@@ -172,14 +205,52 @@ class VeoVideoGenerator(private val context: Context) {
     }
 
     private fun readError(connection: HttpURLConnection): String =
-        connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        connection.errorStream?.use { it.readLimitedText(MAX_ERROR_BYTES) }.orEmpty()
 
-    private fun appCheckToken(): String {
-        return Tasks.await(
-            firebaseAppCheck.getAppCheckToken(false),
+    private fun java.io.InputStream.readLimitedText(maxBytes: Int): String {
+        val buffer = ByteArray(8 * 1024)
+        val output = ByteArrayOutputStream()
+        var totalBytes = 0
+        while (true) {
+            val remaining = maxBytes + 1 - totalBytes
+            if (remaining <= 0) throw IllegalStateException("استجابة خادم Veo أكبر من الحد المسموح.")
+            val bytesRead = read(buffer, 0, minOf(buffer.size, remaining))
+            if (bytesRead == -1) break
+            output.write(buffer, 0, bytesRead)
+            totalBytes += bytesRead
+            if (totalBytes > maxBytes) {
+                throw IllegalStateException("استجابة خادم Veo أكبر من الحد المسموح.")
+            }
+        }
+        return output.toByteArray().toString(Charsets.UTF_8)
+    }
+
+    private fun firebaseAuthToken(): String {
+        val auth = firebaseAuth
+        return synchronized(auth) {
+            val user = auth.currentUser ?: Tasks.await(
+                auth.signInAnonymously(),
+                APP_CHECK_TIMEOUT_SECONDS,
+                TimeUnit.SECONDS,
+            ).user ?: throw IllegalStateException("تعذر إنشاء هوية Veo المجهولة.")
+            Tasks.await(
+                user.getIdToken(false),
+                APP_CHECK_TIMEOUT_SECONDS,
+                TimeUnit.SECONDS,
+            ).token?.takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException("تعذر الحصول على رمز هوية Veo.")
+        }
+    }
+
+    private fun appCheckToken(limitedUse: Boolean): String {
+        val token = Tasks.await(
+            if (limitedUse) firebaseAppCheck.getLimitedUseAppCheckToken()
+            else firebaseAppCheck.getAppCheckToken(false),
             APP_CHECK_TIMEOUT_SECONDS,
             TimeUnit.SECONDS,
         ).token
+        return token.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("تعذر الحصول على رمز التحقق من التطبيق.")
     }
 
     private fun encode(value: String): String =
@@ -199,5 +270,8 @@ class VeoVideoGenerator(private val context: Context) {
         const val MAX_PROMPT_LENGTH = 2_000
         const val POLL_INTERVAL_MS = 10_000L
         const val VIDEO_READ_TIMEOUT_MS = 120_000
+        const val MAX_PROVIDER_JSON_BYTES = 1024 * 1024
+        const val MAX_ERROR_BYTES = 16 * 1024
+        const val MAX_VIDEO_BYTES = 200L * 1024 * 1024
     }
 }

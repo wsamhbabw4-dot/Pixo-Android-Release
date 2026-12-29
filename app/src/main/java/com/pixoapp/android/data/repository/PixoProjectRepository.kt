@@ -32,7 +32,8 @@ class PixoProjectRepository(context: Context) {
         category: String,
         generatedContent: String,
     ): PixoProject {
-        val projectId = id?.takeIf { it.isNotBlank() } ?: java.util.UUID.randomUUID().toString()
+        val projectId = id?.takeIf { it.isNotBlank() }?.also(::requireValidProjectId)
+            ?: java.util.UUID.randomUUID().toString()
         val project = PixoProject(
             id = projectId,
             title = title.trim(),
@@ -55,10 +56,6 @@ class PixoProjectRepository(context: Context) {
         val target = projectFile(project.id)
         val temporary = File(projectsDirectory, "${project.id}.tmp")
         temporary.writeText(json.toString(), Charsets.UTF_8)
-        if (target.exists() && !target.delete()) {
-            temporary.delete()
-            throw IOException("تعذر تحديث المشروع.")
-        }
         if (!temporary.renameTo(target)) {
             temporary.delete()
             throw IOException("تعذر حفظ المشروع.")
@@ -90,8 +87,26 @@ class PixoProjectRepository(context: Context) {
         }.sortedByDescending(PixoProject::updatedAt)
     }
 
-    fun deleteProject(projectId: String): Boolean = projectFile(projectId).delete()
+    fun deleteProject(projectId: String): Boolean {
+        if (!isValidProjectId(projectId)) return false
+        return projectFile(projectId).delete()
+    }
 
-    private fun projectFile(projectId: String): File =
-        File(projectsDirectory, "$projectId.json")
+    private fun projectFile(projectId: String): File {
+        requireValidProjectId(projectId)
+        return File(projectsDirectory, "$projectId.json")
+    }
+
+    private fun requireValidProjectId(projectId: String) {
+        require(isValidProjectId(projectId)) { "معرّف المشروع غير صالح." }
+    }
+
+    private fun isValidProjectId(projectId: String): Boolean =
+        PROJECT_ID_PATTERN.matches(projectId)
+
+    private companion object {
+        val PROJECT_ID_PATTERN = Regex(
+            "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+        )
+    }
 }

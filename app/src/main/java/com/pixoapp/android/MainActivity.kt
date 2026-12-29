@@ -1,4 +1,3 @@
-
 package com.pixoapp.android
 
 import android.os.Bundle
@@ -10,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import com.pixoapp.android.ui.navigation.PixoNavHost
 import com.pixoapp.android.ui.theme.PixoGITheme
 
+@androidx.media3.common.util.UnstableApi
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
