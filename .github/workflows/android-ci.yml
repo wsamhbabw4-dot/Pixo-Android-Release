@@ -43,6 +43,10 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Install Veo backend dependencies
+        working-directory: backend/veo
+        run: npm install --ignore-scripts --no-audit --no-fund
+
       - name: Check Veo backend syntax
         working-directory: backend/veo
         run: node --check server.js
