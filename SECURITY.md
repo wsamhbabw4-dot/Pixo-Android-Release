@@ -10,6 +10,7 @@ This document records the security controls and release gates for Pixo. It is no
 - Veo requests require a Firebase App Check token whose signature, issuer, audience, app ID, expiry, and issue time are checked by the backend.
 - Veo request bodies are size-limited and prompts, aspect ratios, resolutions, and operation names are validated.
 - Veo download URLs are restricted to HTTPS on generativelanguage.googleapis.com; redirects are rejected.
+- Veo provider JSON responses are size-limited; video downloads require MP4 content and are capped at 200 MiB while streaming.
 - Veo backend HTTP request/header timeouts and per-source in-memory throttling are configured.
 - CI checks Android unit tests, Android lint, a debug build, and Veo backend JavaScript syntax.
 - CodeQL scans Kotlin/Java and JavaScript/TypeScript source.
