@@ -75,8 +75,9 @@ export async function enforceUserRateLimit(
 }
 
 
-export async function verifyAppCheckToken(appCheck, token, consume = false) {
-  if (typeof token !== "string" || token.length === 0) {
+export async function verifyAppCheckToken(appCheck, token, expectedAppId, consume = false) {
+  if (typeof token !== "string" || token.length === 0 ||
+      typeof expectedAppId !== "string" || expectedAppId.length === 0) {
     throw Object.assign(new Error("App verification required."), { status: 401 });
   }
   try {
@@ -84,7 +85,7 @@ export async function verifyAppCheckToken(appCheck, token, consume = false) {
       token,
       consume ? { consume: true } : undefined,
     );
-    if (consume && claims.alreadyConsumed) {
+    if (claims.appId !== expectedAppId || (consume && claims.alreadyConsumed)) {
       throw new Error("App Check token has already been used.");
     }
     return claims;
