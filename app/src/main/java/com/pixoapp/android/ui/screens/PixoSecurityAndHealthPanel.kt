@@ -152,7 +152,7 @@ internal fun PixoSecurityAndHealthPanel() {
                 when {
                     speedTest.downloadMbps != null && speedTest.uploadMbps != null ->
                         Text("التنزيل: %.2f Mbps  •  الرفع: %.2f Mbps".format(speedTest.downloadMbps, speedTest.uploadMbps))
-                    speedTest.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    speedTest.error != null -> Text(speedTest.error ?: "تعذر إكمال اختبار السرعة.", color = MaterialTheme.colorScheme.error)
                     BuildConfig.VEO_BACKEND_URL.isBlank() -> Text("اختبار السرعة غير متاح قبل إعداد عنوان الخادم.")
                 }
             }
@@ -293,8 +293,6 @@ private suspend fun runAuthenticatedSpeedTest(context: Context, baseUrl: String)
                 parsedBase.userInfo == null && parsedBase.ref == null && parsedBase.query == null &&
                 (parsedBase.path.isEmpty() || parsedBase.path == "/"),
         ) {
-            "عنوان خادم الاختبار غير آمن."
-        }
             "عنوان خادم الاختبار غير آمن."
         }
         require(BuildConfig.FIREBASE_APP_ID.isNotBlank() &&
