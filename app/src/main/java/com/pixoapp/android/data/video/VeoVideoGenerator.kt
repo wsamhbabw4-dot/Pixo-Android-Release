@@ -227,16 +227,18 @@ class VeoVideoGenerator(private val context: Context) {
 
     private fun firebaseAuthToken(): String {
         val auth = firebaseAuth
-        val user = auth.currentUser ?: Tasks.await(
-            auth.signInAnonymously(),
-            APP_CHECK_TIMEOUT_SECONDS,
-            TimeUnit.SECONDS,
-        ).user ?: throw IllegalStateException("تعذر إنشاء هوية Veo المجهولة.")
-        return Tasks.await(
-            user.getIdToken(false),
-            APP_CHECK_TIMEOUT_SECONDS,
-            TimeUnit.SECONDS,
-        ).token
+        return synchronized(auth) {
+            val user = auth.currentUser ?: Tasks.await(
+                auth.signInAnonymously(),
+                APP_CHECK_TIMEOUT_SECONDS,
+                TimeUnit.SECONDS,
+            ).user ?: throw IllegalStateException("تعذر إنشاء هوية Veo المجهولة.")
+            Tasks.await(
+                user.getIdToken(false),
+                APP_CHECK_TIMEOUT_SECONDS,
+                TimeUnit.SECONDS,
+            ).token
+        }
     }
 
     private fun appCheckToken(): String {
