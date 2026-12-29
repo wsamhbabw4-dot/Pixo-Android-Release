@@ -47,6 +47,10 @@ jobs:
         working-directory: backend/veo
         run: node --check server.js
 
+      - name: Test Veo backend security gates
+        working-directory: backend/veo
+        run: npm test
+
       - name: Run unit tests, lint, and debug build
         run: |
           set -euo pipefail
