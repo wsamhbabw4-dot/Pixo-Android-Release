@@ -39,7 +39,19 @@ class ThreeDModelRepository(context: Context) {
         val temporary = File(modelsDirectory, "${UUID.randomUUID()}.tmp")
         try {
             appContext.contentResolver.openInputStream(uri)?.use { input ->
-                temporary.outputStream().use { output -> input.copyTo(output) }
+                temporary.outputStream().use { output ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    var totalBytes = 0L
+                    while (true) {
+                        val bytesRead = input.read(buffer)
+                        if (bytesRead == -1) break
+                        totalBytes += bytesRead
+                        if (totalBytes > MAX_MODEL_BYTES) {
+                            throw IOException("حجم ملف GLB يتجاوز 100 ميغابايت.")
+                        }
+                        output.write(buffer, 0, bytesRead)
+                    }
+                }
             } ?: throw IOException("تعذر فتح ملف GLB المحدد.")
             if (temporary.length() !in 1..MAX_MODEL_BYTES) {
                 throw IOException("حجم ملف GLB غير صالح أو يتجاوز 100 ميغابايت.")
