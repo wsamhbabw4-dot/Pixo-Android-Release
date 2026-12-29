@@ -1,8 +1,8 @@
-import { createPublicKey, verify } from "node:crypto";
 import { applicationDefault, getApps, initializeApp } from "firebase-admin/app";
+import { getAppCheck } from "firebase-admin/app-check";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
-import { enforceUserRateLimit, requireOperationOwner, saveOperationOwner, verifyFirebaseUser } from "./identity.js";
+import { enforceUserRateLimit, requireOperationOwner, saveOperationOwner, verifyAppCheckToken, verifyFirebaseUser } from "./identity.js";
 import { createServer } from "node:http";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -14,7 +14,6 @@ const appId = process.env.FIREBASE_APP_ID;
 const firebaseProjectId = process.env.FIREBASE_PROJECT_ID;
 let firebaseServices;
 const apiBase = "https://generativelanguage.googleapis.com/v1beta";
-const jwksUrl = "https://firebaseappcheck.googleapis.com/v1/jwks";
 const maxRequestBytes = 16 * 1024;
 const maxProviderJsonBytes = 1024 * 1024;
 const maxVideoBytes = 200 * 1024 * 1024;
@@ -22,8 +21,6 @@ const rateLimitWindowMs = 60_000;
 const rateLimitMaxRequests = 90;
 const generationLimitMaxRequests = 4;
 const clientRequests = new Map();
-let cachedKeys;
-let keysExpireAt = 0;
 
 function getFirebaseServices() {
   if (!firebaseProjectId) {
@@ -37,6 +34,8 @@ function getFirebaseServices() {
       }, "pixo-veo-backend");
     const firestore = getFirestore(app);
     firebaseServices = {
+      app,
+      appCheck: getAppCheck(app),
       auth: getAuth(app),
       firestore,
       operations: firestore.collection("veo_operations"),
@@ -97,57 +96,12 @@ async function readJson(request) {
   }
 }
 
-async function appCheckKeys() {
-  if (cachedKeys && Date.now() < keysExpireAt) return cachedKeys;
-  const response = await fetch(jwksUrl, { signal: AbortSignal.timeout(10_000) });
-  if (!response.ok) throw new Error("App Check key service is unavailable.");
-  const jwks = await response.json();
-  cachedKeys = new Map(jwks.keys.map((key) => [key.kid, key]));
-  keysExpireAt = Date.now() + 60 * 60 * 1000;
-  return cachedKeys;
-}
-
-async function verifyAppCheck(request) {
-  if (!projectNumber || !appId) throw new Error("App Check is not configured.");
-  const token = request.headers["x-firebase-appcheck"];
-  if (typeof token !== "string") throw Object.assign(new Error("App verification required."), { status: 401 });
-  const parts = token.split(".");
-  if (parts.length !== 3) throw Object.assign(new Error("Invalid app verification token."), { status: 401 });
-  let header;
-  let claims;
-  try {
-    header = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
-    claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
-  } catch {
-    throw Object.assign(new Error("Invalid app verification token."), { status: 401 });
-  }
-  if (!header || typeof header !== "object" || !claims || typeof claims !== "object") {
-    throw Object.assign(new Error("Invalid app verification token."), { status: 401 });
-  }
-  if (header.alg !== "RS256" || typeof header.kid !== "string") {
-    throw Object.assign(new Error("Invalid app verification token."), { status: 401 });
-  }
-  const key = (await appCheckKeys()).get(header.kid);
-  const signatureValid = key && verify(
-    "RSA-SHA256",
-    Buffer.from(`${parts[0]}.${parts[1]}`),
-    createPublicKey({ key, format: "jwk" }),
-    Buffer.from(parts[2], "base64url"),
+async function verifyAppCheck(firebase, request, consume = false) {
+  await verifyAppCheckToken(
+    firebase.appCheck,
+    request.headers["x-firebase-appcheck"],
+    consume,
   );
-  const audience = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-  const nowSeconds = Math.floor(Date.now() / 1000);
-  if (
-    !signatureValid ||
-    claims.iss !== `https://firebaseappcheck.googleapis.com/${projectNumber}` ||
-    !audience.includes(`projects/${projectNumber}`) ||
-    claims.sub !== appId ||
-    !Number.isFinite(claims.exp) ||
-    claims.exp <= nowSeconds ||
-    !Number.isFinite(claims.iat) ||
-    claims.iat > nowSeconds + 60
-  ) {
-    throw Object.assign(new Error("App verification failed."), { status: 401 });
-  }
 }
 
 function validateOperationName(name) {
@@ -221,8 +175,11 @@ async function route(request, response) {
     return sendJson(response, 200, { status: "ok" });
   }
   if (!enforceRateLimit(request, response, url.pathname)) return;
-  await verifyAppCheck(request);
   const firebase = getFirebaseServices();
+  const consumeAppCheckToken =
+    (request.method === "POST" && url.pathname === "/v1/videos") ||
+    (request.method === "GET" && url.pathname === "/v1/videos/download");
+  await verifyAppCheck(firebase, request, consumeAppCheckToken);
   const ownerUid = await verifyFirebaseUser(firebase.auth, request);
   await enforceUserRateLimit(firebase.firestore, ownerUid, request, url.pathname);
 
