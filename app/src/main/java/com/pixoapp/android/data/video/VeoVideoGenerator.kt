@@ -6,9 +6,9 @@ import com.pixoapp.android.data.NetworkStatus
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
+import com.pixoapp.android.data.firebase.PixoFirebaseAppCheck
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.HttpURLConnection
@@ -37,9 +37,7 @@ class VeoVideoGenerator(private val context: Context) {
         }
     }
     private val firebaseAppCheck by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        FirebaseAppCheck.getInstance(firebaseApp).also {
-            it.installAppCheckProviderFactory(PlayIntegrityAppCheckProviderFactory.getInstance())
-        }
+        PixoFirebaseAppCheck.getInstance(firebaseApp)
     }
     private val firebaseAuth by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         FirebaseAuth.getInstance(firebaseApp)
