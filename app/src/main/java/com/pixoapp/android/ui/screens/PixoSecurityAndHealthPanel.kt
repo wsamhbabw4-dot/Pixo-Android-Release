@@ -313,10 +313,12 @@ private suspend fun runAuthenticatedSpeedTest(context: Context, baseUrl: String)
         val authToken = Tasks.await(user.getIdToken(false), 30, TimeUnit.SECONDS).token
             ?.takeIf { it.isNotBlank() } ?: throw IllegalStateException("تعذر الحصول على رمز الهوية.")
         val payload = ByteArray(256 * 1024) { 0x50 }
-        fun open(path: String, method: String, body: ByteArray? = null): HttpURLConnection {
-            val token = Tasks.await(appCheck.getLimitedUseAppCheckToken(), 30, TimeUnit.SECONDS).token
+        fun limitedUseToken(): String =
+            Tasks.await(appCheck.getLimitedUseAppCheckToken(), 30, TimeUnit.SECONDS).token
                 .takeIf { it.isNotBlank() } ?: throw IllegalStateException("تعذر التحقق من سلامة التطبيق.")
-            return (URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection).apply {
+
+        fun open(path: String, method: String, token: String, body: ByteArray? = null): HttpURLConnection =
+            (URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection).apply {
                 requestMethod = method
                 connectTimeout = 10_000
                 readTimeout = 15_000
@@ -330,12 +332,12 @@ private suspend fun runAuthenticatedSpeedTest(context: Context, baseUrl: String)
                     setFixedLengthStreamingMode(body.size)
                 }
             }
-        }
         fun mbps(bytes: Int, elapsedNanos: Long): Double =
             bytes * 8.0 * 1_000_000_000.0 / elapsedNanos / 1_000_000.0
 
+        val downloadToken = limitedUseToken()
         val downloadStarted = System.nanoTime()
-        val downloadConnection = open("/v1/diagnostics/download", "GET")
+        val downloadConnection = open("/v1/diagnostics/download", "GET", downloadToken)
         val downloaded = try {
             check(downloadConnection.responseCode == HttpURLConnection.HTTP_OK) {
                 "رفض خادم Pixo اختبار التنزيل (${downloadConnection.responseCode})."
@@ -359,8 +361,9 @@ private suspend fun runAuthenticatedSpeedTest(context: Context, baseUrl: String)
         }
         val downloadElapsed = (System.nanoTime() - downloadStarted).coerceAtLeast(1)
 
+        val uploadToken = limitedUseToken()
         val uploadStarted = System.nanoTime()
-        val uploadConnection = open("/v1/diagnostics/upload", "POST", payload)
+        val uploadConnection = open("/v1/diagnostics/upload", "POST", uploadToken, payload)
         try {
             uploadConnection.outputStream.use { it.write(payload) }
             check(uploadConnection.responseCode == HttpURLConnection.HTTP_OK) {
