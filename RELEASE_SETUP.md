@@ -64,9 +64,9 @@ The GitHub Actions release workflow builds a signed Play AAB and an installable 
 
 Protect the `main` branch in **Settings → Branches** (or a repository ruleset):
 - Require a pull request before merging.
-- Require at least one approval (where a second maintainer is available).
-- Require the `Verify Android app`, `Analyze Kotlin and JavaScript`, and `CodeQL` checks before merging.
+- Require the Android CI and CodeQL checks. The workflow/job names currently are `Verify Android app` (Android CI) and `Analyze Kotlin and JavaScript` (CodeQL Security Analysis); select the exact check contexts GitHub displays for the latest successful runs.
 - Require branches to be up to date before merging.
 - Block force pushes and branch deletion.
+- If this is a single-maintainer repository, do not require an approval from another person unless a second reviewer is available; retain the required checks and PR gate.
 
 The GitHub integration used for this repository can update source files and workflows, but it does not expose the administrative write permission needed to enable branch protection. These repository-level settings must be enabled by an owner in GitHub Settings.
