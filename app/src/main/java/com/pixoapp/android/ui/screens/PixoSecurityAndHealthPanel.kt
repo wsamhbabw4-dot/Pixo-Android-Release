@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
@@ -18,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -25,9 +27,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.work.WorkManager
 import com.pixoapp.android.BuildConfig
+import com.google.android.gms.tasks.Tasks
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
+import com.google.firebase.appcheck.FirebaseAppCheck
+import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
+import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.TimeUnit
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -43,6 +54,13 @@ private data class ServiceHealthSnapshot(
     val checked: Boolean = false,
 )
 
+private data class SpeedTestSnapshot(
+    val running: Boolean = false,
+    val downloadMbps: Double? = null,
+    val uploadMbps: Double? = null,
+    val error: String? = null,
+)
+
 private data class BackgroundWorkSnapshot(
     val active: Int = 0,
     val failed: Int = 0,
@@ -55,6 +73,8 @@ internal fun PixoSecurityAndHealthPanel() {
     var connection by remember { mutableStateOf(ConnectionSnapshot()) }
     var serviceHealth by remember { mutableStateOf(ServiceHealthSnapshot()) }
     var backgroundWork by remember { mutableStateOf(BackgroundWorkSnapshot()) }
+    var speedTest by remember { mutableStateOf(SpeedTestSnapshot()) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(context) {
         while (true) {
@@ -101,10 +121,40 @@ internal fun PixoSecurityAndHealthPanel() {
                     Text("رفع: ${if (connection.connected && connection.upstreamKbps > 0) String.format("%.1f", connection.upstreamKbps / 1_000f) + " Mbps" else "—"}")
                 }
                 Text(
-                    "سرعات التنزيل والرفع تقديرات Android لسعة الشبكة وليست اختبار نقل بيانات فعلياً.",
+                    "مؤشرات السعة تقديرات Android؛ استخدم اختبار النقل الفعلي أعلاه لقياس التنزيل والرفع.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("اختبار سرعة الإنترنت الفعلي", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "ينقل الاختبار حتى 256 KiB في كل اتجاه عبر خادم Pixo. يتطلب Firebase وApp Check، وبحد أقصى اختبارين في الدقيقة لكل مستخدم.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(
+                    onClick = {
+                        scope.launch {
+                            speedTest = SpeedTestSnapshot(running = true)
+                            speedTest = runCatching { runAuthenticatedSpeedTest(context, BuildConfig.VEO_BACKEND_URL) }
+                                .getOrElse { SpeedTestSnapshot(error = it.message ?: "تعذر إكمال اختبار السرعة.") }
+                        }
+                    },
+                    enabled = !speedTest.running && BuildConfig.VEO_BACKEND_URL.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(if (speedTest.running) "جارٍ قياس السرعة…" else "ابدأ اختبار السرعة") }
+                when {
+                    speedTest.downloadMbps != null && speedTest.uploadMbps != null ->
+                        Text("التنزيل: %.2f Mbps  •  الرفع: %.2f Mbps".format(speedTest.downloadMbps, speedTest.uploadMbps))
+                    speedTest.error != null -> Text(speedTest.error, color = MaterialTheme.colorScheme.error)
+                    BuildConfig.VEO_BACKEND_URL.isBlank() -> Text("اختبار السرعة غير متاح قبل إعداد عنوان الخادم.")
+                }
             }
         }
         Card(
@@ -231,4 +281,102 @@ private suspend fun readBackgroundWorkSnapshot(context: Context): BackgroundWork
         } catch (_: Exception) {
             BackgroundWorkSnapshot(loading = false)
         }
+    }
+
+
+private suspend fun runAuthenticatedSpeedTest(context: Context, baseUrl: String): SpeedTestSnapshot =
+    withContext(Dispatchers.IO) {
+        require(baseUrl.startsWith("https://")) { "اختبار السرعة يتطلب عنوان خادم HTTPS مهيأ." }
+        val parsedBase = URL(baseUrl)
+        require(parsedBase.protocol == "https" && parsedBase.userInfo == null && parsedBase.ref == null) {
+            "عنوان خادم الاختبار غير آمن."
+        }
+        require(BuildConfig.FIREBASE_APP_ID.isNotBlank() &&
+            BuildConfig.FIREBASE_API_KEY.isNotBlank() &&
+            BuildConfig.FIREBASE_PROJECT_ID.isNotBlank()) { "إعداد Firebase غير مكتمل." }
+        val options = FirebaseOptions.Builder()
+            .setApplicationId(BuildConfig.FIREBASE_APP_ID)
+            .setApiKey(BuildConfig.FIREBASE_API_KEY)
+            .setProjectId(BuildConfig.FIREBASE_PROJECT_ID)
+            .build()
+        val app = synchronized(FirebaseApp::class.java) {
+            FirebaseApp.getApps(context).firstOrNull { it.name == "pixo-veo" }
+                ?: FirebaseApp.initializeApp(context, options, "pixo-veo")
+                ?: throw IllegalStateException("تعذر تهيئة Firebase.")
+        }
+        val appCheck = FirebaseAppCheck.getInstance(app).also {
+            it.installAppCheckProviderFactory(PlayIntegrityAppCheckProviderFactory.getInstance())
+        }
+        val auth = FirebaseAuth.getInstance(app)
+        val user = auth.currentUser ?: Tasks.await(auth.signInAnonymously(), 30, TimeUnit.SECONDS).user
+            ?: throw IllegalStateException("تعذر إنشاء هوية اختبار آمنة.")
+        val authToken = Tasks.await(user.getIdToken(false), 30, TimeUnit.SECONDS).token
+            ?.takeIf { it.isNotBlank() } ?: throw IllegalStateException("تعذر الحصول على رمز الهوية.")
+        val payload = ByteArray(256 * 1024) { 0x50 }
+        fun open(path: String, method: String, body: ByteArray? = null): HttpURLConnection {
+            val token = Tasks.await(appCheck.getLimitedUseAppCheckToken(), 30, TimeUnit.SECONDS).token
+                .takeIf { it.isNotBlank() } ?: throw IllegalStateException("تعذر التحقق من سلامة التطبيق.")
+            return (URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection).apply {
+                requestMethod = method
+                connectTimeout = 10_000
+                readTimeout = 15_000
+                instanceFollowRedirects = false
+                useCaches = false
+                setRequestProperty("Authorization", "Bearer " + authToken)
+                setRequestProperty("X-Firebase-AppCheck", token)
+                if (body != null) {
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/octet-stream")
+                    setFixedLengthStreamingMode(body.size)
+                }
+            }
+        }
+        fun mbps(bytes: Int, elapsedNanos: Long): Double =
+            bytes * 8.0 * 1_000_000_000.0 / elapsedNanos / 1_000_000.0
+
+        val downloadStarted = System.nanoTime()
+        val downloadConnection = open("/v1/diagnostics/download", "GET")
+        val downloaded = try {
+            check(downloadConnection.responseCode == HttpURLConnection.HTTP_OK) {
+                "رفض خادم Pixo اختبار التنزيل (${downloadConnection.responseCode})."
+            }
+            require(downloadConnection.getHeaderFieldInt("Content-Length", -1) == payload.size) {
+                "حجم اختبار التنزيل غير مطابق."
+            }
+            downloadConnection.inputStream.use { input ->
+                val output = ByteArrayOutputStream(payload.size)
+                val buffer = ByteArray(16 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    output.write(buffer, 0, count)
+                    require(output.size() <= payload.size) { "تجاوز رد الاختبار الحجم المحدد." }
+                }
+                output.size()
+            }
+        } finally {
+            downloadConnection.disconnect()
+        }
+        val downloadElapsed = (System.nanoTime() - downloadStarted).coerceAtLeast(1)
+
+        val uploadStarted = System.nanoTime()
+        val uploadConnection = open("/v1/diagnostics/upload", "POST", payload)
+        try {
+            uploadConnection.outputStream.use { it.write(payload) }
+            check(uploadConnection.responseCode == HttpURLConnection.HTTP_OK) {
+                "رفض خادم Pixo اختبار الرفع (${uploadConnection.responseCode})."
+            }
+            val response = uploadConnection.inputStream.bufferedReader().use { it.readText() }
+            require(response.contains("\"receivedBytes\":${payload.size}")) {
+                "لم يؤكد الخادم استلام بيانات الاختبار كاملة."
+            }
+        } finally {
+            uploadConnection.disconnect()
+        }
+        val uploadElapsed = (System.nanoTime() - uploadStarted).coerceAtLeast(1)
+        require(downloaded == payload.size) { "اكتمل اختبار التنزيل بحجم غير متوقع." }
+        SpeedTestSnapshot(
+            downloadMbps = mbps(downloaded, downloadElapsed),
+            uploadMbps = mbps(payload.size, uploadElapsed),
+        )
     }
