@@ -2,7 +2,7 @@ import { createPublicKey, verify } from "node:crypto";
 import { applicationDefault, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
-import { requireOperationOwner, saveOperationOwner, verifyFirebaseUser } from "./identity.js";
+import { enforceUserRateLimit, requireOperationOwner, saveOperationOwner, verifyFirebaseUser } from "./identity.js";
 import { createServer } from "node:http";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -38,6 +38,7 @@ function getFirebaseServices() {
     const firestore = getFirestore(app);
     firebaseServices = {
       auth: getAuth(app),
+      firestore,
       operations: firestore.collection("veo_operations"),
     };
   }
@@ -219,6 +220,7 @@ async function route(request, response) {
   await verifyAppCheck(request);
   const firebase = getFirebaseServices();
   const ownerUid = await verifyFirebaseUser(firebase.auth, request);
+  await enforceUserRateLimit(firebase.firestore, ownerUid, request, url.pathname);
 
   if (request.method === "POST" && url.pathname === "/v1/videos") {
     const body = await readJson(request);
