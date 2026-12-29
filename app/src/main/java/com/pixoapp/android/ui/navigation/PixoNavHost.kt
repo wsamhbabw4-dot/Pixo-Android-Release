@@ -104,6 +104,7 @@ fun PixoNavHost() {
     }
 }
 
+@androidx.media3.common.util.UnstableApi
 @Composable
 private fun PixoRoutes(navController: NavHostController, modifier: Modifier = Modifier) {
     NavHost(navController = navController, startDestination = HOME_ROUTE, modifier = modifier) {
