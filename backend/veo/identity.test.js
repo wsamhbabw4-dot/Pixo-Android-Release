@@ -107,3 +107,36 @@ test("distributed per-user rate limit counts generations atomically per minute",
   const statusRequest = { method: "GET" };
   await enforceUserRateLimit(firestore, "uid-1", statusRequest, "/v1/videos/status", 120_000);
 });
+
+test("distributed per-user request quota rejects request 91 and resets in the next minute bucket", async () => {
+  const records = new Map();
+  const firestore = {
+    collection(name) {
+      assert.equal(name, "veo_rate_limits");
+      return {
+        doc(id) { return { id }; },
+      };
+    },
+    async runTransaction(callback) {
+      const pending = [];
+      const transaction = {
+        async get(reference) {
+          const data = records.get(reference.id);
+          return { exists: Boolean(data), data: () => data };
+        },
+        set(reference, data) { pending.push([reference.id, data]); },
+      };
+      await callback(transaction);
+      for (const [id, data] of pending) records.set(id, data);
+    },
+  };
+  const statusRequest = { method: "GET" };
+  for (let i = 0; i < 90; i += 1) {
+    await enforceUserRateLimit(firestore, "uid-request-cap", statusRequest, "/v1/videos/status", 180_000);
+  }
+  await assert.rejects(
+    enforceUserRateLimit(firestore, "uid-request-cap", statusRequest, "/v1/videos/status", 180_000),
+    { status: 429 },
+  );
+  await enforceUserRateLimit(firestore, "uid-request-cap", statusRequest, "/v1/videos/status", 240_000);
+});
