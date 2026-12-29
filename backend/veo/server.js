@@ -9,7 +9,6 @@ import { pipeline } from "node:stream/promises";
 
 const port = Number(process.env.PORT || 8080);
 const apiKey = process.env.GEMINI_API_KEY;
-const projectNumber = process.env.FIREBASE_PROJECT_NUMBER;
 const appId = process.env.FIREBASE_APP_ID;
 const firebaseProjectId = process.env.FIREBASE_PROJECT_ID;
 let firebaseServices;
@@ -100,6 +99,7 @@ async function verifyAppCheck(firebase, request, consume = false) {
   await verifyAppCheckToken(
     firebase.appCheck,
     request.headers["x-firebase-appcheck"],
+    appId,
     consume,
   );
 }
