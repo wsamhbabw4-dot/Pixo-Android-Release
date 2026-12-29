@@ -195,3 +195,38 @@ test("diagnostic speed tests are capped at four authenticated requests per user 
   );
   await enforceDiagnosticRateLimit(firestore, "another-user", 300_000);
 });
+
+
+test("Veo and diagnostic quotas coexist in the same Firestore rate-limit bucket", async () => {
+  const records = new Map();
+  const firestore = {
+    collection() {
+      return { doc(id) { return { id }; } };
+    },
+    async runTransaction(callback) {
+      const pending = [];
+      const transaction = {
+        async get(reference) {
+          const data = records.get(reference.id);
+          return { exists: Boolean(data), data: () => data };
+        },
+        set(reference, data, options) {
+          const prior = records.get(reference.id) || {};
+          pending.push([reference.id, options?.merge ? { ...prior, ...data } : data]);
+        },
+      };
+      await callback(transaction);
+      for (const [id, data] of pending) records.set(id, data);
+    },
+  };
+  const now = 360_000;
+  await enforceDiagnosticRateLimit(firestore, "shared-user", now);
+  await enforceUserRateLimit(firestore, "shared-user", { method: "GET" }, "/v1/videos/status", now);
+  await enforceDiagnosticRateLimit(firestore, "shared-user", now);
+  await enforceDiagnosticRateLimit(firestore, "shared-user", now);
+  await enforceDiagnosticRateLimit(firestore, "shared-user", now);
+  await assert.rejects(
+    enforceDiagnosticRateLimit(firestore, "shared-user", now),
+    { status: 429 },
+  );
+});
