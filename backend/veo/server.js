@@ -49,6 +49,15 @@ function enforceRateLimit(request, response, pathname) {
   const address = request.socket.remoteAddress || "unknown";
   const now = Date.now();
   const current = clientRequests.get(address) || { startedAt: now, count: 0, generations: 0 };
+  if (!clientRequests.has(address) && clientRequests.size >= 10_000) {
+    for (const [key, value] of clientRequests) {
+      if (now - value.startedAt >= rateLimitWindowMs) clientRequests.delete(key);
+    }
+    if (clientRequests.size >= 10_000) {
+      const oldestAddress = clientRequests.keys().next().value;
+      if (oldestAddress !== undefined) clientRequests.delete(oldestAddress);
+    }
+  }
   if (now - current.startedAt >= rateLimitWindowMs) {
     current.startedAt = now;
     current.count = 0;
@@ -57,11 +66,6 @@ function enforceRateLimit(request, response, pathname) {
   current.count += 1;
   if (pathname === "/v1/videos" && request.method === "POST") current.generations += 1;
   clientRequests.set(address, current);
-  if (clientRequests.size > 10_000) {
-    for (const [key, value] of clientRequests) {
-      if (now - value.startedAt >= rateLimitWindowMs) clientRequests.delete(key);
-    }
-  }
   if (current.count > rateLimitMaxRequests || current.generations > generationLimitMaxRequests) {
     response.setHeader("retry-after", "60");
     sendJson(response, 429, { error: "Rate limit exceeded. Try again later." });
