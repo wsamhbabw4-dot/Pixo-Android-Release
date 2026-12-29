@@ -26,7 +26,7 @@ The following are implemented safeguards, not a guarantee against compromise:
 
 The following items remain open; do not describe Pixo Security as complete until the applicable controls are implemented and verified.
 
-1. **Veo deployment prerequisites:** Enable Firebase Anonymous Authentication, create the Firestore database, deploy the deny-by-default `backend/veo/firestore.rules`, and grant the Cloud Run runtime service account the least-privilege Firestore and App Check roles documented in `backend/veo/README.md`. Anonymous identities can be lost after app data is cleared or the app is reinstalled; account linking is not yet implemented.
+1. **Veo deployment prerequisites:** Enable Firebase Anonymous Authentication, create the Firestore database, deploy the deny-by-default `backend/veo/firestore.rules`, and grant the Cloud Run runtime service account the least-privilege Firestore, App Check, and Firebase Auth viewer roles documented in `backend/veo/README.md`. Anonymous identities can be lost after app data is cleared or the app is reinstalled; account linking is not yet implemented.
 2. **Abuse and spend protection:** Firestore-backed per-user request/generation quotas are implemented, but the source-address limiter is best-effort only. Add managed gateway DDoS protection, per-user concurrency limits, provider hard quotas, and billing alerts before broad public production.
 3. **Replay-protection deployment:** The backend consumes limited-use App Check tokens for generation and download. Grant the Cloud Run runtime service account `roles/firebaseappcheck.tokenVerifier`; confirm Play Integrity is configured and test token consumption on real supported devices before enabling production traffic.
 4. **Secrets and public repository hygiene:** Keep Gemini server credentials and Android signing material in a managed secret store/protected CI environment. Rotate any credential ever committed or exposed. Never place provider private keys in BuildConfig, APKs, logs, crash reports, or client source.
@@ -52,4 +52,5 @@ Do not publish exploit details or credentials in public issues. Report suspected
 - [Firebase App Check custom backend verification and replay protection](https://firebase.google.com/docs/app-check/custom-resource-backend)
 - [Firebase App Check Android custom backend tokens](https://firebase.google.com/docs/app-check/android/custom-resource)
 - [Firebase App Check Token Verifier IAM role](https://docs.cloud.google.com/iam/docs/roles-permissions/firebaseappcheck)
+- [Firebase Authentication Viewer IAM role](https://docs.cloud.google.com/iam/docs/roles-permissions/firebaseauth)
 - [Firestore transaction contention and isolation](https://firebase.google.com/docs/firestore/transaction-data-contention)
