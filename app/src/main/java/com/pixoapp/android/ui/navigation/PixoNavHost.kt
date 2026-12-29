@@ -1,5 +1,3 @@
-@file:androidx.media3.common.util.UnstableApi
-
 package com.pixoapp.android.ui.navigation
 
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -49,6 +47,7 @@ private val DESTINATIONS = listOf(
 private data class PixoDestination(val route: String, val label: String, val mark: String)
 
 @OptIn(ExperimentalMaterial3Api::class)
+@androidx.media3.common.util.UnstableApi
 @Composable
 fun PixoNavHost() {
     val navController = rememberNavController()
