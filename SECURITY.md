@@ -5,10 +5,6 @@
 Pixo Security is the project’s security program covering the Android app, backend services and APIs, local files and secrets, and connections to AI providers. Its principles are layered safeguards, privacy by default, identity and data protection, abuse resistance, responsible monitoring, and continuous security testing before releases.
 
 This is the program charter and current baseline, not a certification, independent audit, or claim that all planned controls are implemented. The controls and gaps below describe the current repository state; planned protections must not be represented as shipped until implemented and verified.
-
-
-This document records the security controls and release gates for Pixo. It is not a certification or a claim that the application is vulnerability-free.
-
 ## Controls currently present
 
 The following are implemented safeguards, not a guarantee against compromise:
@@ -35,7 +31,7 @@ The following items remain open; do not describe Pixo Security as complete until
 3. **Replay-protection deployment:** The backend consumes limited-use App Check tokens for generation and download. Grant the Cloud Run runtime service account `roles/firebaseappcheck.tokenVerifier`; confirm Play Integrity is configured and test token consumption on real supported devices before enabling production traffic.
 4. **Secrets and public repository hygiene:** Keep Gemini server credentials and Android signing material in a managed secret store/protected CI environment. Rotate any credential ever committed or exposed. Never place provider private keys in BuildConfig, APKs, logs, crash reports, or client source.
 5. **Custom AI endpoints:** User-configured endpoints intentionally allow HTTPS destinations. Keep redirects disabled, validate response sizes and content types, and clearly warn users that prompts and API keys are sent to the endpoint they choose.
-6. **Supply-chain review:** Run dependency vulnerability/SBOM checks and update stale or vulnerable Android, Firebase, Node, and GitHub Actions dependencies. Pin third-party actions to reviewed immutable commit SHAs for production workflows.
+6. **Supply-chain review:** GitHub Actions workflows pin external actions to immutable commit SHAs. Add automated dependency vulnerability/SBOM checks and update stale or vulnerable Android, Firebase, and Node dependencies.
 7. **Operational security:** Put the backend behind managed HTTPS ingress, use least-privilege service identities, restrict secret access, centralize redacted audit logs, monitor abuse and spend, and define incident/credential-rotation procedures.
 
 ## Release gates
@@ -50,3 +46,10 @@ The following items remain open; do not describe Pixo Security as complete until
 ## Reporting
 
 Do not publish exploit details or credentials in public issues. Report suspected vulnerabilities privately to the repository maintainers.
+
+## Reference documentation
+
+- [Firebase App Check custom backend verification and replay protection](https://firebase.google.com/docs/app-check/custom-resource-backend)
+- [Firebase App Check Android custom backend tokens](https://firebase.google.com/docs/app-check/android/custom-resource)
+- [Firebase App Check Token Verifier IAM role](https://docs.cloud.google.com/iam/docs/roles-permissions/firebaseappcheck)
+- [Firestore transaction contention and isolation](https://firebase.google.com/docs/firestore/transaction-data-contention)
