@@ -61,6 +61,9 @@ gcloud projects add-iam-policy-binding "$GCP_PROJECT_ID" \
 gcloud projects add-iam-policy-binding "$GCP_PROJECT_ID" \
   --member="serviceAccount:pixo-veo-runtime@${GCP_PROJECT_ID}.iam.gserviceaccount.com" \
   --role=roles/firebaseappcheck.tokenVerifier
+gcloud projects add-iam-policy-binding "$GCP_PROJECT_ID" \
+  --member="serviceAccount:pixo-veo-runtime@${GCP_PROJECT_ID}.iam.gserviceaccount.com" \
+  --role=roles/firebaseauth.viewer
 gcloud firestore fields ttls update expiresAt \
   --collection-group=veo_rate_limits \
   --database="(default)" \
@@ -99,7 +102,9 @@ Authentication ID tokens and stores each generated operation's owner UID in
 Firestore. Status and download requests check that owner before contacting the
 video provider. Operation names are not authorization secrets. These controls
 require Anonymous sign-in to be enabled, a Firestore database to exist, and the
-Cloud Run runtime service account to have `roles/datastore.user`; a missing
+Cloud Run runtime service account to have `roles/datastore.user`,
+`roles/firebaseappcheck.tokenVerifier`, and `roles/firebaseauth.viewer` (the latter
+supports revoked-token checks); a missing
 configuration fails closed.
 
 Firestore Security Rules deny all direct client access to Veo backend records;
