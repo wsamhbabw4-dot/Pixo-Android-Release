@@ -68,6 +68,7 @@ class AiRepository(context: Context) {
                 throw IllegalStateException("ميزات الذكاء الاصطناعي تحتاج اتصالاً بالإنترنت.")
             }
             if (prompt.isBlank()) throw IllegalArgumentException("أدخل وصفاً للإبداع.")
+            if (prompt.length > MAX_PROMPT_LENGTH) throw IllegalArgumentException("يجب ألا يتجاوز الوصف 20000 حرف.")
             if (provider != AiProvider.CUSTOM && apiKey.isBlank()) {
                 throw IllegalArgumentException("أدخل مفتاح API للمزود المحدد.")
             }
@@ -143,13 +144,26 @@ class AiRepository(context: Context) {
                 connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode
                 val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-                val response = stream?.bufferedReader()?.use(BufferedReader::readText) ?: ""
-                if (code !in 200..299) throw IllegalStateException("فشل مزود AI (${code}): $response")
+                val response = stream?.use { input ->
+                    val bytes = input.readNBytes(MAX_RESPONSE_BYTES + 1)
+                    if (bytes.size > MAX_RESPONSE_BYTES) {
+                        throw IllegalStateException("استجابة مزود AI أكبر من الحد المسموح.")
+                    }
+                    bytes.toString(Charsets.UTF_8)
+                }.orEmpty()
+                if (code !in 200..299) {
+                    throw IllegalStateException("فشل مزود AI برمز الاستجابة ($code).")
+                }
                 AiResult(parseResponse(provider, response), provider)
             } finally {
                 connection.disconnect()
             }
         }
+
+    private companion object {
+        const val MAX_PROMPT_LENGTH = 20_000
+        const val MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+    }
 
     private fun enhancedPrompt(prompt: String, tier: String): String {
         val instruction = when {
