@@ -16,7 +16,8 @@ The following are implemented safeguards, not a guarantee against compromise:
 - Android release builds enable R8 code shrinking and resource shrinking.
 - Android backup is disabled in the application manifest.
 - User-supplied AI and Meshy API keys are stored with AndroidX EncryptedSharedPreferences.
-- Veo requests require a Firebase App Check token whose signature, issuer, audience, app ID, expiry, and issue time are checked by the backend.
+- Veo requests require both a Firebase App Check token and a Firebase Authentication ID token verified server-side.
+- Veo generation operation ownership is stored in Firestore; status and download requests are denied unless the verified UID owns the operation.
 - Veo request bodies are size-limited and prompts, aspect ratios, resolutions, and operation names are validated.
 - Veo download URLs are restricted to HTTPS on generativelanguage.googleapis.com; redirects are rejected.
 - Veo provider JSON responses are size-limited; video downloads require MP4 content and are capped at 200 MiB while streaming.
@@ -39,8 +40,8 @@ The following items remain open; do not describe Pixo Security as complete until
 
 - No known critical/high dependency or CodeQL findings remain unexplained.
 - Android unit tests, lint, and release build complete successfully.
-- Backend tests cover invalid App Check tokens, malformed inputs, throttling, operation ownership, provider errors, and untrusted download URLs.
-- Backend operation ownership and distributed quotas are implemented before public Veo access.
+- Backend tests cover invalid App Check tokens, Firebase bearer-token verification, operation ownership, and cross-user denial; provider and download edge-case coverage remains ongoing.
+- Distributed per-user quotas, concurrency controls, and managed gateway protection are required before public Veo access.
 - A signed release is reviewed and tested on supported Android versions and representative devices.
 - Privacy disclosures accurately describe data sent to AI providers and custom endpoints.
 
