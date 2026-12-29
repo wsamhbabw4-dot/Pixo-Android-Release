@@ -8,6 +8,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -130,10 +131,33 @@ class VeoVideoGenerator(private val context: Context) {
                 }
                 throw IllegalStateException("تعذر تنزيل فيديو Veo ($responseCode): $message")
             }
+            val contentType = connection.contentType?.substringBefore(';')?.trim()?.lowercase()
+            if (contentType != "video/mp4") {
+                throw IllegalStateException("أعاد خادم Veo نوع ملف غير متوقع؛ تم رفض التنزيل.")
+            }
+            val declaredLength = connection.contentLengthLong
+            if (declaredLength > MAX_VIDEO_BYTES) {
+                throw IllegalStateException("حجم فيديو Veo يتجاوز الحد المسموح.")
+            }
             connection.inputStream.use { input ->
-                output.outputStream().use { destination -> input.copyTo(destination) }
+                output.outputStream().use { destination ->
+                    val buffer = ByteArray(64 * 1024)
+                    var totalBytes = 0L
+                    while (true) {
+                        val bytesRead = input.read(buffer)
+                        if (bytesRead == -1) break
+                        totalBytes += bytesRead
+                        if (totalBytes > MAX_VIDEO_BYTES) {
+                            throw IllegalStateException("حجم فيديو Veo يتجاوز الحد المسموح.")
+                        }
+                        destination.write(buffer, 0, bytesRead)
+                    }
+                }
             }
             if (output.length() == 0L) throw IllegalStateException("ملف الفيديو الناتج فارغ.")
+            if (declaredLength >= 0 && output.length() != declaredLength) {
+                throw IllegalStateException("اكتمل تنزيل فيديو Veo بحجم غير مطابق؛ أُلغيت العملية.")
+            }
             return output
         } catch (exception: Exception) {
             output.delete()
@@ -148,13 +172,14 @@ class VeoVideoGenerator(private val context: Context) {
             requestMethod = if (hasBody) "POST" else "GET"
             connectTimeout = 30_000
             readTimeout = if (url.contains("/download")) VIDEO_READ_TIMEOUT_MS else 60_000
+            instanceFollowRedirects = false
             if (hasBody) doOutput = true
         }
 
     private fun readResponse(connection: HttpURLConnection): String {
         val code = connection.responseCode
         val response = if (code in 200..299) {
-            connection.inputStream.bufferedReader().use { it.readText() }
+            connection.inputStream.use { it.readLimitedText(MAX_PROVIDER_JSON_BYTES) }
         } else {
             readError(connection)
         }
@@ -172,7 +197,25 @@ class VeoVideoGenerator(private val context: Context) {
     }
 
     private fun readError(connection: HttpURLConnection): String =
-        connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        connection.errorStream?.use { it.readLimitedText(MAX_ERROR_BYTES) }.orEmpty()
+
+    private fun java.io.InputStream.readLimitedText(maxBytes: Int): String {
+        val buffer = ByteArray(8 * 1024)
+        val output = ByteArrayOutputStream()
+        var totalBytes = 0
+        while (true) {
+            val remaining = maxBytes + 1 - totalBytes
+            if (remaining <= 0) throw IllegalStateException("استجابة خادم Veo أكبر من الحد المسموح.")
+            val bytesRead = read(buffer, 0, minOf(buffer.size, remaining))
+            if (bytesRead == -1) break
+            output.write(buffer, 0, bytesRead)
+            totalBytes += bytesRead
+            if (totalBytes > maxBytes) {
+                throw IllegalStateException("استجابة خادم Veo أكبر من الحد المسموح.")
+            }
+        }
+        return output.toByteArray().toString(Charsets.UTF_8)
+    }
 
     private fun appCheckToken(): String {
         return Tasks.await(
@@ -199,5 +242,8 @@ class VeoVideoGenerator(private val context: Context) {
         const val MAX_PROMPT_LENGTH = 2_000
         const val POLL_INTERVAL_MS = 10_000L
         const val VIDEO_READ_TIMEOUT_MS = 120_000
+        const val MAX_PROVIDER_JSON_BYTES = 1024 * 1024
+        const val MAX_ERROR_BYTES = 16 * 1024
+        const val MAX_VIDEO_BYTES = 200L * 1024 * 1024
     }
 }
