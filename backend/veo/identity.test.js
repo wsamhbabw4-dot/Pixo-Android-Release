@@ -148,14 +148,15 @@ test("App Check verification consumes one-time tokens on sensitive operations", 
   const appCheck = {
     async verifyToken(token, options) {
       calls.push({ token, options });
-      if (token === "replayed" && options?.consume) return { alreadyConsumed: true };
-      return { sub: "pixo-app" };
+      if (token === "replayed" && options?.consume) return { appId: "pixo-app", alreadyConsumed: true };
+      return { appId: token === "wrong-app" ? "other-app" : "pixo-app" };
     },
   };
-  assert.equal((await verifyAppCheckToken(appCheck, "standard")).sub, "pixo-app");
+  assert.equal((await verifyAppCheckToken(appCheck, "standard", "pixo-app")).sub, "pixo-app");
   assert.deepEqual(calls[0], { token: "standard", options: undefined });
-  assert.equal((await verifyAppCheckToken(appCheck, "one-time", true)).sub, "pixo-app");
+  assert.equal((await verifyAppCheckToken(appCheck, "one-time", "pixo-app", true)).sub, "pixo-app");
   assert.deepEqual(calls[1], { token: "one-time", options: { consume: true } });
-  await assert.rejects(verifyAppCheckToken(appCheck, "replayed", true), { status: 401 });
-  await assert.rejects(verifyAppCheckToken(appCheck, "", false), { status: 401 });
+  await assert.rejects(verifyAppCheckToken(appCheck, "replayed", "pixo-app", true), { status: 401 });
+  await assert.rejects(verifyAppCheckToken(appCheck, "", "pixo-app", false), { status: 401 });
+  await assert.rejects(verifyAppCheckToken(appCheck, "wrong-app", "pixo-app"), { status: 401 });
 });
