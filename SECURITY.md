@@ -18,6 +18,7 @@ The following are implemented safeguards, not a guarantee against compromise:
 - User-supplied AI and Meshy API keys are stored with AndroidX EncryptedSharedPreferences.
 - Veo requests require both a Firebase App Check token and a Firebase Authentication ID token verified server-side.
 - Veo generation operation ownership is stored in Firestore; status and download requests are denied unless the verified UID owns the operation.
+- Authenticated Veo requests use Firestore transactional per-user quotas of 90 requests and 4 generation starts per minute; the source-address limiter remains a best-effort supplemental control.
 - Veo request bodies are size-limited and prompts, aspect ratios, resolutions, and operation names are validated.
 - Veo download URLs are restricted to HTTPS on generativelanguage.googleapis.com; redirects are rejected.
 - Veo provider JSON responses are size-limited; video downloads require MP4 content and are capped at 200 MiB while streaming.
@@ -30,7 +31,7 @@ The following are implemented safeguards, not a guarantee against compromise:
 The following items remain open; do not describe Pixo Security as complete until the applicable controls are implemented and verified.
 
 1. **Veo deployment prerequisites:** Enable Firebase Anonymous Authentication, create the Firestore database, and grant the Cloud Run runtime service account the least-privilege Firestore role documented in `backend/veo/README.md`. Anonymous identities can be lost after app data is cleared or the app is reinstalled; account linking is not yet implemented.
-2. **Production-grade quotas:** The current in-memory limiter is a best-effort local safeguard only. It resets on restart and is not shared across instances; behind a reverse proxy, source addresses may not represent individual clients. Enforce quotas, concurrency, and spending limits in a shared store or at the API gateway, keyed by verified user/app identity. Configure provider billing alerts and hard quotas.
+2. **Abuse and spend protection:** Firestore-backed per-user request/generation quotas are implemented, but the source-address limiter is best-effort only. Add managed gateway DDoS protection, per-user concurrency limits, provider hard quotas, and billing alerts before broad public production.
 3. **Secrets and public repository hygiene:** Keep Gemini server credentials and Android signing material in a managed secret store/protected CI environment. Rotate any credential ever committed or exposed. Never place provider private keys in BuildConfig, APKs, logs, crash reports, or client source.
 4. **Custom AI endpoints:** User-configured endpoints intentionally allow HTTPS destinations. Keep redirects disabled, validate response sizes and content types, and clearly warn users that prompts and API keys are sent to the endpoint they choose.
 5. **Supply-chain review:** Run dependency vulnerability/SBOM checks and update stale or vulnerable Android, Firebase, Node, and GitHub Actions dependencies. Pin third-party actions to reviewed immutable commit SHAs for production workflows.
@@ -41,7 +42,7 @@ The following items remain open; do not describe Pixo Security as complete until
 - No known critical/high dependency or CodeQL findings remain unexplained.
 - Android unit tests, lint, and release build complete successfully.
 - Backend tests cover invalid App Check tokens, Firebase bearer-token verification, operation ownership, and cross-user denial; provider and download edge-case coverage remains ongoing.
-- Distributed per-user quotas, concurrency controls, and managed gateway protection are required before public Veo access.
+- Firestore per-user quotas are implemented; concurrency controls, provider hard quotas, billing alerts, and managed gateway protection are required before broad public Veo access.
 - A signed release is reviewed and tested on supported Android versions and representative devices.
 - Privacy disclosures accurately describe data sent to AI providers and custom endpoints.
 
