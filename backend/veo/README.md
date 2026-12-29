@@ -20,7 +20,8 @@ consume one-time App Check tokens to reduce replay risk.
 4. Create a Cloud Firestore database in the same Firebase project (production
    mode is recommended). The backend stores the owner UID and operation name in
    the `veo_operations` collection; the Android client does not access this
-   collection directly.
+   collection directly. The repository's `firestore.rules` denies all direct
+   client reads/writes; deploy these rules before enabling the app.
 5. Record the Firebase app ID, Web API key, and project ID. The app ID and
    API key are public Firebase configuration values, not secrets.
 6. Grant the Cloud Run runtime service account the Firebase App Check Token
@@ -41,6 +42,9 @@ export FIREBASE_APP_ID="replace-with-your-firebase-app-id"
 export FIREBASE_PROJECT_ID="$GCP_PROJECT_ID"
 
 gcloud config set project "$GCP_PROJECT_ID"
+# Authenticate the Firebase CLI before deploying the deny-by-default rules.
+npx --yes firebase-tools@16.0.1 deploy --only firestore:rules \
+  --project "$GCP_PROJECT_ID" --config firebase.json
 gcloud secrets create pixo-gemini-api-key
 read -rs -p 'Gemini API key: ' GEMINI_API_KEY
 printf '\n'
@@ -97,6 +101,9 @@ require Anonymous sign-in to be enabled, a Firestore database to exist, and the
 Cloud Run runtime service account to have `roles/datastore.user`; a missing
 configuration fails closed.
 
+Firestore Security Rules deny all direct client access to Veo backend records;
+the trusted Cloud Run Admin SDK accesses them using its service identity. Deploy
+`firestore.rules` with the command above before enabling the Android feature.
 Authenticated requests also use Firestore transactions for distributed
 per-user quotas: 90 requests and 4 generation starts per one-minute bucket. The
 `veo_rate_limits` collection uses an `expiresAt` field; enable Firestore TTL for
