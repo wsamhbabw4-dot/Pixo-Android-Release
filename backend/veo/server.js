@@ -9,8 +9,37 @@ const appId = process.env.FIREBASE_APP_ID;
 const apiBase = "https://generativelanguage.googleapis.com/v1beta";
 const jwksUrl = "https://firebaseappcheck.googleapis.com/v1/jwks";
 const maxRequestBytes = 16 * 1024;
+const rateLimitWindowMs = 60_000;
+const rateLimitMaxRequests = 90;
+const generationLimitMaxRequests = 4;
+const clientRequests = new Map();
 let cachedKeys;
 let keysExpireAt = 0;
+
+function enforceRateLimit(request, response, pathname) {
+  const address = request.socket.remoteAddress || "unknown";
+  const now = Date.now();
+  const current = clientRequests.get(address) || { startedAt: now, count: 0, generations: 0 };
+  if (now - current.startedAt >= rateLimitWindowMs) {
+    current.startedAt = now;
+    current.count = 0;
+    current.generations = 0;
+  }
+  current.count += 1;
+  if (pathname === "/v1/videos" && request.method === "POST") current.generations += 1;
+  clientRequests.set(address, current);
+  if (clientRequests.size > 10_000) {
+    for (const [key, value] of clientRequests) {
+      if (now - value.startedAt >= rateLimitWindowMs) clientRequests.delete(key);
+    }
+  }
+  if (current.count > rateLimitMaxRequests || current.generations > generationLimitMaxRequests) {
+    response.setHeader("retry-after", "60");
+    sendJson(response, 429, { error: "Rate limit exceeded. Try again later." });
+    return false;
+  }
+  return true;
+}
 
 function sendJson(response, status, body) {
   response.writeHead(status, {
@@ -127,6 +156,7 @@ async function route(request, response) {
   if (request.method === "GET" && url.pathname === "/healthz") {
     return sendJson(response, 200, { status: "ok" });
   }
+  if (!enforceRateLimit(request, response, url.pathname)) return;
   await verifyAppCheck(request);
 
   if (request.method === "POST" && url.pathname === "/v1/videos") {
@@ -172,8 +202,20 @@ async function route(request, response) {
     if (!operation.done || typeof videoUri !== "string") {
       throw Object.assign(new Error("Generated video is not ready."), { status: 409 });
     }
-    const videoResponse = await fetch(videoUri, {
+    let parsedVideoUri;
+    try {
+      parsedVideoUri = new URL(videoUri);
+    } catch {
+      throw Object.assign(new Error("The video provider returned an invalid download URL."), { status: 502 });
+    }
+    if (parsedVideoUri.protocol !== "https:" ||
+        parsedVideoUri.hostname !== "generativelanguage.googleapis.com" ||
+        parsedVideoUri.port) {
+      throw Object.assign(new Error("The video provider returned an untrusted download host."), { status: 502 });
+    }
+    const videoResponse = await fetch(parsedVideoUri, {
       headers: { "x-goog-api-key": apiKey },
+      redirect: "error",
       signal: AbortSignal.timeout(10 * 60 * 1000),
     });
     if (!videoResponse.ok || !videoResponse.body) {
@@ -193,7 +235,7 @@ async function route(request, response) {
 
 if (!apiKey) throw new Error("GEMINI_API_KEY must be provided by Secret Manager.");
 
-createServer((request, response) => {
+const server = createServer((request, response) => {
   route(request, response).catch((error) => {
     if (response.headersSent) {
       response.destroy(error);
@@ -203,6 +245,10 @@ createServer((request, response) => {
     if (status >= 500) console.error(error.message);
     sendJson(response, status, { error: error.message || "Unexpected server error." });
   });
-}).listen(port, "0.0.0.0", () => {
+});
+server.headersTimeout = 15_000;
+server.requestTimeout = 30_000;
+server.keepAliveTimeout = 5_000;
+server.listen(port, "0.0.0.0", () => {
   console.log(`Pixo Veo backend listening on ${port}`);
 });
