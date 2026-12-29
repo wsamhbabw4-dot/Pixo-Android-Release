@@ -1,8 +1,17 @@
-# Pixo Security Baseline
+# Pixo Security
+
+**Official program name:** Pixo Security — protection for Pixo from the inside out.
+
+Pixo Security is the project’s security program covering the Android app, backend services and APIs, local files and secrets, and connections to AI providers. Its principles are layered safeguards, privacy by default, identity and data protection, abuse resistance, responsible monitoring, and continuous security testing before releases.
+
+This is the program charter and current baseline, not a certification, independent audit, or claim that all planned controls are implemented. The controls and gaps below describe the current repository state; planned protections must not be represented as shipped until implemented and verified.
+
 
 This document records the security controls and release gates for Pixo. It is not a certification or a claim that the application is vulnerability-free.
 
 ## Controls currently present
+
+The following are implemented safeguards, not a guarantee against compromise:
 
 - Android release builds enable R8 code shrinking and resource shrinking.
 - Android backup is disabled in the application manifest.
@@ -15,7 +24,9 @@ This document records the security controls and release gates for Pixo. It is no
 - CI checks Android unit tests, Android lint, a debug build, and Veo backend JavaScript syntax.
 - CodeQL scans Kotlin/Java and JavaScript/TypeScript source.
 
-## Security gaps that must be closed before public production
+## Security gaps and planned work
+
+The following items remain open; do not describe Pixo Security as complete until the applicable controls are implemented and verified.
 
 1. **Per-user authorization for Veo operations:** App Check proves that a request came from an attested app instance; it does not identify the account owner or authorize access to a particular generation. Add Firebase Authentication (or equivalent verified user identity), bind each operation to its owner in a server-side store, and check ownership on status/download. Do not treat an operation name as an authorization secret.
 2. **Production-grade quotas:** The current in-memory limiter is a best-effort local safeguard only. It resets on restart and is not shared across instances; behind a reverse proxy, source addresses may not represent individual clients. Enforce quotas, concurrency, and spending limits in a shared store or at the API gateway, keyed by verified user/app identity. Configure provider billing alerts and hard quotas.
