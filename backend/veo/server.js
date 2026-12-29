@@ -2,7 +2,7 @@ import { applicationDefault, getApps, initializeApp } from "firebase-admin/app";
 import { getAppCheck } from "firebase-admin/app-check";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
-import { enforceUserRateLimit, requireOperationOwner, saveOperationOwner, verifyAppCheckToken, verifyFirebaseUser } from "./identity.js";
+import { enforceDiagnosticRateLimit, enforceUserRateLimit, requireOperationOwner, saveOperationOwner, verifyAppCheckToken, verifyFirebaseUser } from "./identity.js";
 import { createServer } from "node:http";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -16,6 +16,7 @@ const apiBase = "https://generativelanguage.googleapis.com/v1beta";
 const maxRequestBytes = 16 * 1024;
 const maxProviderJsonBytes = 1024 * 1024;
 const maxVideoBytes = 200 * 1024 * 1024;
+const maxDiagnosticBytes = 256 * 1024;
 const rateLimitWindowMs = 60_000;
 const rateLimitMaxRequests = 90;
 const generationLimitMaxRequests = 4;
@@ -79,6 +80,17 @@ function sendJson(response, status, body) {
     "x-content-type-options": "nosniff",
   });
   response.end(JSON.stringify(body));
+}
+
+async function readRawBody(request, limit) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > limit) throw Object.assign(new Error("Diagnostic payload is too large."), { status: 413 });
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks, size);
 }
 
 async function readJson(request) {
@@ -185,12 +197,40 @@ async function route(request, response) {
     throw Object.assign(new Error("App verification required."), { status: 401 });
   }
   const firebase = getFirebaseServices();
-  const consumeAppCheckToken =
+  const isDiagnosticRequest =
+    (request.method === "GET" && url.pathname === "/v1/diagnostics/download") ||
+    (request.method === "POST" && url.pathname === "/v1/diagnostics/upload");
+  const consumeAppCheckToken = isDiagnosticRequest ||
     (request.method === "POST" && url.pathname === "/v1/videos") ||
     (request.method === "GET" && url.pathname === "/v1/videos/download");
   await verifyAppCheck(firebase, request, consumeAppCheckToken);
   const ownerUid = await verifyFirebaseUser(firebase.auth, request);
   await enforceUserRateLimit(firebase.firestore, ownerUid, request, url.pathname);
+  if (isDiagnosticRequest) await enforceDiagnosticRateLimit(firebase.firestore, ownerUid);
+
+  if (request.method === "GET" && url.pathname === "/v1/diagnostics/download") {
+    const payload = Buffer.alloc(maxDiagnosticBytes, 0x50);
+    response.writeHead(200, {
+      "content-type": "application/octet-stream",
+      "content-length": String(payload.length),
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+    });
+    response.end(payload);
+    return;
+  }
+
+  if (request.method === "POST" && url.pathname === "/v1/diagnostics/upload") {
+    const contentType = (request.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+    if (contentType !== "application/octet-stream") {
+      throw Object.assign(new Error("Unsupported diagnostic payload type."), { status: 415 });
+    }
+    const payload = await readRawBody(request, maxDiagnosticBytes);
+    if (payload.length === 0) {
+      throw Object.assign(new Error("Diagnostic payload must not be empty."), { status: 400 });
+    }
+    return sendJson(response, 200, { receivedBytes: payload.length });
+  }
 
   if (request.method === "POST" && url.pathname === "/v1/videos") {
     const body = await readJson(request);
