@@ -21,8 +21,8 @@ consume one-time App Check tokens to reduce replay risk.
    mode is recommended). The backend stores the owner UID and operation name in
    the `veo_operations` collection; the Android client does not access this
    collection directly.
-5. Record the Firebase app ID, Web API key, project ID, and numeric project number.
-   The app ID and API key are public Firebase configuration values, not secrets.
+5. Record the Firebase app ID, Web API key, and project ID. The app ID and
+   API key are public Firebase configuration values, not secrets.
 6. Grant the Cloud Run runtime service account the Firebase App Check Token
    Verifier role (`roles/firebaseappcheck.tokenVerifier`) so the Admin SDK can
    consume limited-use tokens for replay protection.
@@ -37,7 +37,6 @@ billing alerts.
 ```sh
 export GCP_PROJECT_ID="replace-with-your-gcp-project-id"
 export GCP_REGION="replace-with-your-region"
-export FIREBASE_PROJECT_NUMBER="replace-with-your-firebase-project-number"
 export FIREBASE_APP_ID="replace-with-your-firebase-app-id"
 export FIREBASE_PROJECT_ID="$GCP_PROJECT_ID"
 
@@ -68,7 +67,7 @@ gcloud run deploy pixo-veo \
   --allow-unauthenticated \
   --service-account="pixo-veo-runtime@${GCP_PROJECT_ID}.iam.gserviceaccount.com" \
   --set-secrets GEMINI_API_KEY=pixo-gemini-api-key:latest \
-  --set-env-vars "FIREBASE_PROJECT_NUMBER=${FIREBASE_PROJECT_NUMBER},FIREBASE_APP_ID=${FIREBASE_APP_ID},FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID}" \
+  --set-env-vars "FIREBASE_APP_ID=${FIREBASE_APP_ID},FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID}" \
   --min 0 \
   --max 3 \
   --concurrency 20 \
