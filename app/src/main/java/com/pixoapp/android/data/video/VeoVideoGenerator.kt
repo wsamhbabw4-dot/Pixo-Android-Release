@@ -7,6 +7,7 @@ import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.appcheck.FirebaseAppCheck
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -23,20 +24,25 @@ class RetryableVeoException(message: String, cause: Throwable? = null) :
     java.io.IOException(message, cause)
 
 class VeoVideoGenerator(private val context: Context) {
-    private val firebaseAppCheck by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+    private val firebaseApp by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         val options = FirebaseOptions.Builder()
             .setApplicationId(BuildConfig.FIREBASE_APP_ID)
             .setApiKey(BuildConfig.FIREBASE_API_KEY)
             .setProjectId(BuildConfig.FIREBASE_PROJECT_ID)
             .build()
-        val app = synchronized(FirebaseApp::class.java) {
+        synchronized(FirebaseApp::class.java) {
             FirebaseApp.getApps(context).firstOrNull { it.name == FIREBASE_APP_NAME }
                 ?: FirebaseApp.initializeApp(context, options, FIREBASE_APP_NAME)
-                ?: throw IllegalStateException("تعذر تهيئة Firebase App Check.")
+                ?: throw IllegalStateException("تعذر تهيئة Firebase.")
         }
-        FirebaseAppCheck.getInstance(app).also {
+    }
+    private val firebaseAppCheck by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        FirebaseAppCheck.getInstance(firebaseApp).also {
             it.installAppCheckProviderFactory(PlayIntegrityAppCheckProviderFactory.getInstance())
         }
+    }
+    private val firebaseAuth by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        FirebaseAuth.getInstance(firebaseApp)
     }
 
     suspend fun generate(
@@ -102,6 +108,7 @@ class VeoVideoGenerator(private val context: Context) {
         val connection = openConnection(url, body != null)
         try {
             connection.setRequestProperty("X-Firebase-AppCheck", appCheckToken())
+            connection.setRequestProperty("Authorization", "Bearer ${firebaseAuthToken()}")
             if (body != null) {
                 connection.setRequestProperty("Content-Type", "application/json")
                 connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
@@ -215,6 +222,20 @@ class VeoVideoGenerator(private val context: Context) {
             }
         }
         return output.toByteArray().toString(Charsets.UTF_8)
+    }
+
+    private fun firebaseAuthToken(): String {
+        val auth = firebaseAuth
+        val user = auth.currentUser ?: Tasks.await(
+            auth.signInAnonymously(),
+            APP_CHECK_TIMEOUT_SECONDS,
+            TimeUnit.SECONDS,
+        ).user ?: throw IllegalStateException("تعذر إنشاء هوية Veo المجهولة.")
+        return Tasks.await(
+            user.getIdToken(false),
+            APP_CHECK_TIMEOUT_SECONDS,
+            TimeUnit.SECONDS,
+        ).token
     }
 
     private fun appCheckToken(): String {
