@@ -125,15 +125,16 @@ direct Gemini API call.
 
 ## Signed Play release
 
-For the manual `Build signed Pixo Play bundle` workflow, add these GitHub
-repository secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
-`ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. Add the four non-secret Firebase
-and backend values above as repository variables named
-`PIXO_VEO_BACKEND_URL`, `PIXO_FIREBASE_APP_ID`,
-`PIXO_FIREBASE_API_KEY`, and `PIXO_FIREBASE_PROJECT_ID`. Keep the keystore
-and its passwords out of the repository and chat. The workflow produces a signed
-Android App Bundle; Google Play App Signing and store listing/review still need
-to be completed in Play Console.
+For the `Build signed Pixo Play bundle` workflow, create a GitHub Actions
+environment named `production` and add the signing values as environment secrets:
+`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
+and `ANDROID_KEY_PASSWORD`. Add the non-secret values as environment variables:
+`PIXO_VEO_BACKEND_URL`, `PIXO_FIREBASE_APP_ID`, `PIXO_FIREBASE_API_KEY`, and
+`PIXO_FIREBASE_PROJECT_ID`. The workflow explicitly targets this environment and
+fails closed when any required value is missing. Keep the keystore and its
+passwords out of the repository and chat. The workflow produces a signed Android
+App Bundle; Google Play App Signing and store listing/review still need to be
+completed in Play Console.
 
 ## Background processing
 
