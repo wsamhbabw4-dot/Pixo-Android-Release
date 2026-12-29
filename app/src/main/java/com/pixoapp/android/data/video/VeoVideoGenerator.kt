@@ -125,6 +125,7 @@ class VeoVideoGenerator(private val context: Context) {
         val output = File.createTempFile("pixo-veo-", ".mp4", context.cacheDir)
         try {
             connection.setRequestProperty("X-Firebase-AppCheck", appCheckToken())
+            connection.setRequestProperty("Authorization", "Bearer ${firebaseAuthToken()}")
             val responseCode = connection.responseCode
             if (responseCode !in 200..299) {
                 val message = readError(connection)
