@@ -7,6 +7,7 @@ import {
   requireOperationOwner,
   saveOperationOwner,
   verifyFirebaseUser,
+  verifyAppCheckToken,
 } from "./identity.js";
 
 test("Firebase bearer token is required and parsed strictly", () => {
@@ -139,4 +140,22 @@ test("distributed per-user request quota rejects request 91 and resets in the ne
     { status: 429 },
   );
   await enforceUserRateLimit(firestore, "uid-request-cap", statusRequest, "/v1/videos/status", 240_000);
+});
+
+
+test("App Check verification consumes one-time tokens on sensitive operations", async () => {
+  const calls = [];
+  const appCheck = {
+    async verifyToken(token, options) {
+      calls.push({ token, options });
+      if (token === "replayed" && options?.consume) return { alreadyConsumed: true };
+      return { sub: "pixo-app" };
+    },
+  };
+  assert.equal((await verifyAppCheckToken(appCheck, "standard")).sub, "pixo-app");
+  assert.deepEqual(calls[0], { token: "standard", options: undefined });
+  assert.equal((await verifyAppCheckToken(appCheck, "one-time", true)).sub, "pixo-app");
+  assert.deepEqual(calls[1], { token: "one-time", options: { consume: true } });
+  await assert.rejects(verifyAppCheckToken(appCheck, "replayed", true), { status: 401 });
+  await assert.rejects(verifyAppCheckToken(appCheck, "", false), { status: 401 });
 });
