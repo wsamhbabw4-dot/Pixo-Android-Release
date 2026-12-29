@@ -28,14 +28,16 @@ Create one 2048-bit RSA signing key and keep it private:
 keytool -genkeypair -v -keystore pixo-release.jks -alias pixo-release -keyalg RSA -keysize 2048 -validity 10000
 ```
 
-Configure these GitHub Actions secrets only in the repository's protected production environment:
+Create a GitHub Actions environment named `production` under **Settings → Environments** before running the release workflow. Add the four signing secrets below to that environment (not as repository-wide secrets), and configure required reviewers and deployment branch/tag restrictions there. The release job explicitly targets this environment and will wait for its protection rules.
+
+Configure these GitHub Actions secrets only in the protected `production` environment:
 
 - `ANDROID_KEYSTORE_BASE64`
 - `ANDROID_KEYSTORE_PASSWORD`
 - `ANDROID_KEY_ALIAS`
 - `ANDROID_KEY_PASSWORD`
 
-Required repository variables for Veo video generation:
+Add these GitHub Actions variables to the `production` environment. The release workflow now fails closed if any is missing:
 
 - `PIXO_VEO_BACKEND_URL`
 - `PIXO_FIREBASE_APP_ID`
@@ -56,3 +58,15 @@ gradle clean bundleRelease
 ```
 
 The GitHub Actions release workflow builds a signed Play AAB and an installable release APK. Both require the matching upload keystore secrets.
+
+
+## GitHub repository safeguards
+
+Protect the `main` branch in **Settings → Branches** (or a repository ruleset):
+- Require a pull request before merging.
+- Require at least one approval (where a second maintainer is available).
+- Require the `Verify Android app`, `Analyze Kotlin and JavaScript`, and `CodeQL` checks before merging.
+- Require branches to be up to date before merging.
+- Block force pushes and branch deletion.
+
+The GitHub integration used for this repository can update source files and workflows, but it does not expose the administrative write permission needed to enable branch protection. These repository-level settings must be enabled by an owner in GitHub Settings.
