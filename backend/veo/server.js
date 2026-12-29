@@ -212,7 +212,7 @@ async function geminiJson(url, body) {
 }
 
 async function route(request, response) {
-  const url = new URL(request.url, `http://${request.headers.host || "localhost"}`);
+  const url = new URL(request.url, "http://localhost");
   if (request.method === "GET" && url.pathname === "/healthz") {
     return sendJson(response, 200, { status: "ok" });
   }
@@ -330,8 +330,14 @@ const server = createServer((request, response) => {
       return;
     }
     const status = Number.isInteger(error.status) ? error.status : 500;
-    if (status >= 500) console.error(error.message);
-    sendJson(response, status, { error: error.message || "Unexpected server error." });
+    if (status >= 500) {
+      console.error("Pixo Veo request failed:", error.name || "Error", status);
+    }
+    if (status === 429) response.setHeader("retry-after", "60");
+    const message = status >= 500
+      ? "The service could not complete the request. Try again later."
+      : error.message || "The request could not be completed.";
+    sendJson(response, status, { error: message });
   });
 });
 server.headersTimeout = 15_000;
