@@ -5,7 +5,6 @@ import com.pixoapp.android.BuildConfig
 import com.pixoapp.android.data.NetworkStatus
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
-import java.io.BufferedReader
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
