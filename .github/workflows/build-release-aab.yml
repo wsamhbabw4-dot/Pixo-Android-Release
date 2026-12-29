@@ -12,6 +12,7 @@ permissions:
 jobs:
   build-release:
     name: Build Signed Android Release Bundles
+    environment: production
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
@@ -51,7 +52,13 @@ jobs:
               exit 1
             fi
           done
-          if [[ -n "$VEO_BACKEND_URL" && "$VEO_BACKEND_URL" != https://* ]]; then
+          for value in "$VEO_BACKEND_URL" "$FIREBASE_APP_ID" "$FIREBASE_API_KEY" "$FIREBASE_PROJECT_ID"; do
+            if [[ -z "$value" ]]; then
+              echo "::error::Configure all required Pixo Veo/Firebase production variables in the production environment."
+              exit 1
+            fi
+          done
+          if [[ "$VEO_BACKEND_URL" != https://* ]]; then
             echo "::error::PIXO_VEO_BACKEND_URL must use HTTPS."
             exit 1
           fi
