@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-      - "pixo/**"
   pull_request:
   schedule:
     - cron: "23 4 * * 1"
