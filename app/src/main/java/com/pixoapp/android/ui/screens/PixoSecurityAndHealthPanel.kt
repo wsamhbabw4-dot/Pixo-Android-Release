@@ -32,6 +32,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.pixoapp.android.data.firebase.PixoFirebaseAppCheck
 import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -141,8 +142,15 @@ internal fun PixoSecurityAndHealthPanel() {
                     onClick = {
                         scope.launch {
                             speedTest = SpeedTestSnapshot(running = true)
-                            speedTest = runCatching { runAuthenticatedSpeedTest(context, BuildConfig.VEO_BACKEND_URL) }
-                                .getOrElse { SpeedTestSnapshot(error = it.message ?: "تعذر إكمال اختبار السرعة.") }
+                            try {
+                                speedTest = runAuthenticatedSpeedTest(context, BuildConfig.VEO_BACKEND_URL)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                speedTest = SpeedTestSnapshot(
+                                    error = error.message ?: "تعذر إكمال اختبار السرعة.",
+                                )
+                            }
                         }
                     },
                     enabled = !speedTest.running && BuildConfig.VEO_BACKEND_URL.isNotBlank(),
