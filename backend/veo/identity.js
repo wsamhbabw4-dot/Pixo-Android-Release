@@ -73,3 +73,22 @@ export async function enforceUserRateLimit(
     });
   });
 }
+
+
+export async function verifyAppCheckToken(appCheck, token, consume = false) {
+  if (typeof token !== "string" || token.length === 0) {
+    throw Object.assign(new Error("App verification required."), { status: 401 });
+  }
+  try {
+    const claims = await appCheck.verifyToken(
+      token,
+      consume ? { consume: true } : undefined,
+    );
+    if (consume && claims.alreadyConsumed) {
+      throw new Error("App Check token has already been used.");
+    }
+    return claims;
+  } catch {
+    throw Object.assign(new Error("App verification failed."), { status: 401 });
+  }
+}
