@@ -135,7 +135,7 @@ class VeoVideoGenerator(private val context: Context) {
             if (contentType != "video/mp4") {
                 throw IllegalStateException("أعاد خادم Veo نوع ملف غير متوقع؛ تم رفض التنزيل.")
             }
-            val declaredLength = connection.contentLengthLong
+            val declaredLength = connection.contentLength.toLong()
             if (declaredLength > MAX_VIDEO_BYTES) {
                 throw IllegalStateException("حجم فيديو Veo يتجاوز الحد المسموح.")
             }
