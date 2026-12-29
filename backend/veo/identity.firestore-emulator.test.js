@@ -34,6 +34,10 @@ test("Firestore emulator enforces concurrent quotas and operation ownership", {
     await deleteApp(app);
   });
 
+  // Interleave both quotas in one minute bucket: one quota update must not
+  // overwrite the other quota's Firestore fields.
+  await enforceDiagnosticRateLimit(firestore, ownerUid, now);
+
   const generationRequest = { method: "POST" };
   const attempts = await Promise.allSettled(
     Array.from({ length: 8 }, () =>
@@ -46,7 +50,7 @@ test("Firestore emulator enforces concurrent quotas and operation ownership", {
     4,
   );
 
-  for (let index = 0; index < 4; index += 1) {
+  for (let index = 0; index < 3; index += 1) {
     await enforceDiagnosticRateLimit(firestore, ownerUid, now);
   }
   await assert.rejects(
