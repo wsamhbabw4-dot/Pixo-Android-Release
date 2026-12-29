@@ -194,9 +194,8 @@ class MeshyRepository(context: Context) {
     }
 
     private fun openModelConnection(modelUrl: String): HttpURLConnection {
-        var url = URL(modelUrl)
+        var url = parseSafeModelUrl(modelUrl)
         repeat(MAX_DOWNLOAD_REDIRECTS + 1) {
-            if (url.protocol != "https") throw IOException("رابط النموذج غير آمن.")
             val connection = (url.openConnection() as HttpURLConnection).apply {
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
@@ -209,12 +208,34 @@ class MeshyRepository(context: Context) {
                 if (location.isNullOrBlank()) {
                     throw IOException("تعذر اتباع رابط تنزيل النموذج.")
                 }
-                url = URL(url, location)
+                url = try {
+                    parseSafeModelUrl(URL(url, location).toExternalForm())
+                } catch (error: IllegalArgumentException) {
+                    throw IOException("رابط تحويل تنزيل النموذج غير آمن.", error)
+                }
             } else {
                 return connection
             }
         }
         throw IOException("تجاوز رابط النموذج عدد التحويلات المسموح.")
+    }
+
+    private fun parseSafeModelUrl(value: String): URL {
+        val url = try {
+            URL(value)
+        } catch (error: Exception) {
+            throw IOException("رابط تنزيل النموذج غير صالح.", error)
+        }
+        if (
+            !url.protocol.equals("https", ignoreCase = true) ||
+            url.host.isNullOrBlank() ||
+            url.userInfo != null ||
+            url.ref != null ||
+            (url.port != -1 && url.port != 443)
+        ) {
+            throw IOException("رابط تنزيل النموذج غير آمن.")
+        }
+        return url
     }
 
     companion object {
