@@ -46,6 +46,10 @@ jobs:
         working-directory: backend/veo
         run: npm install --ignore-scripts --no-audit --no-fund
 
+      - name: Audit Veo backend production dependencies
+        working-directory: backend/veo
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Check Veo backend syntax
         working-directory: backend/veo
         run: node --check server.js
