@@ -70,7 +70,7 @@ export async function enforceUserRateLimit(
       requests: requests + 1,
       generations: generations + (isGeneration ? 1 : 0),
       expiresAt: new Date((bucket + 2) * windowMs),
-    });
+    }, { merge: true });
   });
 }
 
