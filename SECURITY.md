@@ -1,0 +1,37 @@
+# Pixo Security Baseline
+
+This document records the security controls and release gates for Pixo. It is not a certification or a claim that the application is vulnerability-free.
+
+## Controls currently present
+
+- Android release builds enable R8 code shrinking and resource shrinking.
+- Android backup is disabled in the application manifest.
+- User-supplied AI and Meshy API keys are stored with AndroidX EncryptedSharedPreferences.
+- Veo requests require a Firebase App Check token whose signature, issuer, audience, app ID, expiry, and issue time are checked by the backend.
+- Veo request bodies are size-limited and prompts, aspect ratios, resolutions, and operation names are validated.
+- Veo download URLs are restricted to HTTPS on generativelanguage.googleapis.com; redirects are rejected.
+- Veo backend HTTP request/header timeouts and per-source in-memory throttling are configured.
+- CI checks Android unit tests, Android lint, a debug build, and Veo backend JavaScript syntax.
+- CodeQL scans Kotlin/Java and JavaScript/TypeScript source.
+
+## Security gaps that must be closed before public production
+
+1. **Per-user authorization for Veo operations:** App Check proves that a request came from an attested app instance; it does not identify the account owner or authorize access to a particular generation. Add Firebase Authentication (or equivalent verified user identity), bind each operation to its owner in a server-side store, and check ownership on status/download. Do not treat an operation name as an authorization secret.
+2. **Production-grade quotas:** The current in-memory limiter is a best-effort local safeguard only. It resets on restart and is not shared across instances; behind a reverse proxy, source addresses may not represent individual clients. Enforce quotas, concurrency, and spending limits in a shared store or at the API gateway, keyed by verified user/app identity. Configure provider billing alerts and hard quotas.
+3. **Secrets and public repository hygiene:** Keep Gemini server credentials and Android signing material in a managed secret store/protected CI environment. Rotate any credential ever committed or exposed. Never place provider private keys in BuildConfig, APKs, logs, crash reports, or client source.
+4. **Custom AI endpoints:** User-configured endpoints intentionally allow HTTPS destinations. Keep redirects disabled, validate response sizes and content types, and clearly warn users that prompts and API keys are sent to the endpoint they choose.
+5. **Supply-chain review:** Run dependency vulnerability/SBOM checks and update stale or vulnerable Android, Firebase, Node, and GitHub Actions dependencies. Pin third-party actions to reviewed immutable commit SHAs for production workflows.
+6. **Operational security:** Put the backend behind managed HTTPS ingress, use least-privilege service identities, restrict secret access, centralize redacted audit logs, monitor abuse and spend, and define incident/credential-rotation procedures.
+
+## Release gates
+
+- No known critical/high dependency or CodeQL findings remain unexplained.
+- Android unit tests, lint, and release build complete successfully.
+- Backend tests cover invalid App Check tokens, malformed inputs, throttling, operation ownership, provider errors, and untrusted download URLs.
+- Backend operation ownership and distributed quotas are implemented before public Veo access.
+- A signed release is reviewed and tested on supported Android versions and representative devices.
+- Privacy disclosures accurately describe data sent to AI providers and custom endpoints.
+
+## Reporting
+
+Do not publish exploit details or credentials in public issues. Report suspected vulnerabilities privately to the repository maintainers.
