@@ -6,6 +6,8 @@ and download request requires a valid Firebase App Check token and a Firebase
 Authentication ID token for the requesting user. Generation and download also
 consume one-time App Check tokens to reduce replay risk.
 
+Each diagnostic request uses a limited-use App Check token and the authenticated user's Firebase ID token. Status polling uses a standard App Check token to avoid repeated attestation during polling. The download endpoint returns a fixed 256 KiB payload; the upload endpoint accepts only a non-empty `application/octet-stream` body up to 256 KiB and returns the byte count. Both operations share a Firestore-backed diagnostic quota of four requests per user per minute (one complete download/upload test uses two requests). Payloads are discarded and are not stored. The endpoint is intended only for an explicit user-triggered diagnostic; it is not a general-purpose file-transfer API.
+
 ## Configure Firebase
 
 1. Create/register the Android app in a Firebase project using application ID

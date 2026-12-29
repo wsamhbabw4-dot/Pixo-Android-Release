@@ -51,12 +51,14 @@ test("Veo backend health and App Check request gate", async (t) => {
     ["POST", "/v1/videos", { prompt: "test", aspectRatio: "16:9", resolution: "720p" }],
     ["GET", "/v1/videos/status?name=operations/test-operation"],
     ["GET", "/v1/videos/download?name=operations/test-operation"],
+    ["GET", "/v1/diagnostics/download"],
+    ["POST", "/v1/diagnostics/upload", Buffer.from("test")],
   ];
   for (const [method, path, body] of protectedRequests) {
     const response = await fetch(`${baseUrl}${path}`, {
       method,
-      headers: { ...(body ? { "content-type": "application/json" } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
+      headers: { ...(body ? { "content-type": Buffer.isBuffer(body) ? "application/octet-stream" : "application/json" } : {}) },
+      body: body ? (Buffer.isBuffer(body) ? body : JSON.stringify(body)) : undefined,
     });
     assert.equal(response.status, 401, `${method} ${path} must require App Check`);
     assert.match((await response.json()).error, /verification|required|token/i);
