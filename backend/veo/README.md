@@ -1,8 +1,9 @@
 # Pixo Veo backend (Cloud Run)
 
 The Android app calls this service for Veo generation. Gemini credentials stay in
-Google Secret Manager and are never sent to the app. Requests are accepted only
-with a valid Firebase App Check token for the configured Firebase app.
+Google Secret Manager and are never sent to the app. Every generation, status,
+and download request requires a valid Firebase App Check token and a Firebase
+Authentication ID token for the requesting user.
 
 ## Configure Firebase
 
