@@ -210,7 +210,7 @@ class MeshyRepository(context: Context) {
                 }
                 url = try {
                     parseSafeModelUrl(URL(url, location).toExternalForm())
-                } catch (error: IllegalArgumentException) {
+                } catch (error: Exception) {
                     throw IOException("رابط تحويل تنزيل النموذج غير آمن.", error)
                 }
             } else {
@@ -221,21 +221,25 @@ class MeshyRepository(context: Context) {
     }
 
     private fun parseSafeModelUrl(value: String): URL {
-        val url = try {
-            URL(value)
+        val uri = try {
+            java.net.URI(value)
         } catch (error: Exception) {
             throw IOException("رابط تنزيل النموذج غير صالح.", error)
         }
         if (
-            !url.protocol.equals("https", ignoreCase = true) ||
-            url.host.isNullOrBlank() ||
-            url.userInfo != null ||
-            url.ref != null ||
-            (url.port != -1 && url.port != 443)
+            !uri.scheme.equals("https", ignoreCase = true) ||
+            uri.host.isNullOrBlank() ||
+            uri.userInfo != null ||
+            uri.fragment != null ||
+            (uri.port != -1 && uri.port != 443)
         ) {
             throw IOException("رابط تنزيل النموذج غير آمن.")
         }
-        return url
+        return try {
+            uri.toURL()
+        } catch (error: Exception) {
+            throw IOException("رابط تنزيل النموذج غير صالح.", error)
+        }
     }
 
     companion object {
