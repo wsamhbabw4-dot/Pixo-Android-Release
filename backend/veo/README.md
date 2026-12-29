@@ -3,7 +3,8 @@
 The Android app calls this service for Veo generation. Gemini credentials stay in
 Google Secret Manager and are never sent to the app. Every generation, status,
 and download request requires a valid Firebase App Check token and a Firebase
-Authentication ID token for the requesting user.
+Authentication ID token for the requesting user. Generation and download also
+consume one-time App Check tokens to reduce replay risk.
 
 ## Configure Firebase
 
@@ -22,6 +23,9 @@ Authentication ID token for the requesting user.
    collection directly.
 5. Record the Firebase app ID, Web API key, project ID, and numeric project number.
    The app ID and API key are public Firebase configuration values, not secrets.
+6. Grant the Cloud Run runtime service account the Firebase App Check Token
+   Verifier role (`roles/firebaseappcheck.tokenVerifier`) so the Admin SDK can
+   consume limited-use tokens for replay protection.
 
 ## Deploy the backend
 
@@ -51,6 +55,9 @@ gcloud secrets add-iam-policy-binding pixo-gemini-api-key \
 gcloud projects add-iam-policy-binding "$GCP_PROJECT_ID" \
   --member="serviceAccount:pixo-veo-runtime@${GCP_PROJECT_ID}.iam.gserviceaccount.com" \
   --role=roles/datastore.user
+gcloud projects add-iam-policy-binding "$GCP_PROJECT_ID" \
+  --member="serviceAccount:pixo-veo-runtime@${GCP_PROJECT_ID}.iam.gserviceaccount.com" \
+  --role=roles/firebaseappcheck.tokenVerifier
 gcloud firestore fields ttls update expiresAt \
   --collection-group=veo_rate_limits \
   --database="(default)" \
@@ -64,12 +71,19 @@ gcloud run deploy pixo-veo \
   --set-env-vars "FIREBASE_PROJECT_NUMBER=${FIREBASE_PROJECT_NUMBER},FIREBASE_APP_ID=${FIREBASE_APP_ID},FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID}" \
   --min 0 \
   --max 3 \
+  --concurrency 20 \
   --timeout 3600
 ```
 
 Cloud Run must be public at the transport layer because mobile clients cannot use
 Google Cloud IAM credentials. The service itself verifies Firebase App Check on
-every generation, status, and download request. Keep the Gemini API key restricted,
+every generation, status, and download request. Generation and download requests
+use limited-use App Check tokens; the backend consumes these tokens and rejects
+replays. Status polling uses standard App Check tokens to avoid minting a fresh
+attestation for every poll. The runtime service account therefore needs the
+`roles/firebaseappcheck.tokenVerifier` role. The configured Cloud Run concurrency
+and instance maximum bound service-level parallelism but do not replace per-user
+concurrency limits or managed DDoS protection. Keep the Gemini API key restricted,
 monitor Cloud Run and Gemini quotas, and configure billing alerts; App Check is
 app attestation, not user authentication.
 
@@ -100,13 +114,16 @@ Emulator integration test is also included and is skipped unless
 (after installing the Firebase CLI):
 
 ```sh
-npx firebase-tools emulators:exec --only firestore --project demo-pixo-security "npm test"
+npx --yes firebase-tools@16.0.1 emulators:exec --only firestore --project demo-pixo-security --config firebase.json "npm test"
 ```
 
-The emulator test exercises concurrent generation quota transactions and
-cross-user operation ownership against Firestore itself. The regular CI job
-does not start the emulator, so a skipped emulator test is not evidence of a
-successful Firestore integration run.
+The Android CI starts the Firestore Emulator using JDK 25 and runs the full
+backend test suite inside `emulators:exec`. The emulator test exercises concurrent
+generation quota transactions and cross-user operation ownership against
+Firestore itself. Emulator behavior is not identical to production Firestore;
+validate indexes, TTL, IAM and contention behavior in a staging Firebase project
+before production rollout. App Check replay protection also requires the runtime
+service-account role above and supported Play Integrity limited-use tokens.
 
 ## Configure Android builds
 
