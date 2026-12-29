@@ -107,7 +107,7 @@ class VeoVideoGenerator(private val context: Context) {
     private fun requestJson(url: String, body: String? = null): JSONObject {
         val connection = openConnection(url, body != null)
         try {
-            connection.setRequestProperty("X-Firebase-AppCheck", appCheckToken())
+            connection.setRequestProperty("X-Firebase-AppCheck", appCheckToken(limitedUse = body != null))
             connection.setRequestProperty("Authorization", "Bearer ${firebaseAuthToken()}")
             if (body != null) {
                 connection.setRequestProperty("Content-Type", "application/json")
@@ -124,7 +124,7 @@ class VeoVideoGenerator(private val context: Context) {
         val connection = openConnection(url, false)
         val output = File.createTempFile("pixo-veo-", ".mp4", context.cacheDir)
         try {
-            connection.setRequestProperty("X-Firebase-AppCheck", appCheckToken())
+            connection.setRequestProperty("X-Firebase-AppCheck", appCheckToken(limitedUse = true))
             connection.setRequestProperty("Authorization", "Bearer ${firebaseAuthToken()}")
             val responseCode = connection.responseCode
             if (responseCode !in 200..299) {
@@ -242,12 +242,15 @@ class VeoVideoGenerator(private val context: Context) {
         }
     }
 
-    private fun appCheckToken(): String {
-        return Tasks.await(
-            firebaseAppCheck.getAppCheckToken(false),
+    private fun appCheckToken(limitedUse: Boolean): String {
+        val token = Tasks.await(
+            if (limitedUse) firebaseAppCheck.getLimitedUseAppCheckToken()
+            else firebaseAppCheck.getAppCheckToken(false),
             APP_CHECK_TIMEOUT_SECONDS,
             TimeUnit.SECONDS,
         ).token
+        return token.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("تعذر الحصول على رمز التحقق من التطبيق.")
     }
 
     private fun encode(value: String): String =
