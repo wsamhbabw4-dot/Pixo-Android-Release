@@ -19,7 +19,7 @@ The following are implemented safeguards, not a guarantee against compromise:
 - Veo download URLs are restricted to HTTPS on generativelanguage.googleapis.com; redirects are rejected.
 - Veo provider JSON responses are size-limited; video downloads require MP4 content and are capped at 200 MiB while streaming.
 - Veo backend HTTP request/header timeouts and per-source in-memory throttling are configured.
-- CI checks Android unit tests, Android lint, a debug build, Veo backend tests, and a Firestore Emulator integration test. The emulator test runs through the Firebase CLI with JDK 25.
+- CI checks Android unit tests, Android lint, a debug build, Veo backend tests, a high-severity npm audit of backend production dependencies, and a Firestore Emulator integration test. The emulator test runs through the Firebase CLI with JDK 25.
 - CodeQL scans Kotlin/Java and JavaScript/TypeScript source.
 
 ## Security gaps and planned work
@@ -31,7 +31,7 @@ The following items remain open; do not describe Pixo Security as complete until
 3. **Replay-protection deployment:** The backend consumes limited-use App Check tokens for generation and download. Grant the Cloud Run runtime service account `roles/firebaseappcheck.tokenVerifier`; confirm Play Integrity is configured and test token consumption on real supported devices before enabling production traffic.
 4. **Secrets and public repository hygiene:** Keep Gemini server credentials and Android signing material in a managed secret store/protected CI environment. Rotate any credential ever committed or exposed. Never place provider private keys in BuildConfig, APKs, logs, crash reports, or client source.
 5. **Custom AI endpoints:** User-configured endpoints intentionally allow HTTPS destinations. Keep redirects disabled, validate response sizes and content types, and clearly warn users that prompts and API keys are sent to the endpoint they choose.
-6. **Supply-chain review:** GitHub Actions workflows pin external actions to immutable commit SHAs. Add automated dependency vulnerability/SBOM checks and update stale or vulnerable Android, Firebase, and Node dependencies.
+6. **Supply-chain review:** GitHub Actions workflows pin external actions to immutable commit SHAs. Extend automated dependency vulnerability/SBOM checks to Android/Gradle dependencies and update stale or vulnerable Android, Firebase, and Node dependencies.
 7. **Operational security:** Put the backend behind managed HTTPS ingress, use least-privilege service identities, restrict secret access, centralize redacted audit logs, monitor abuse and spend, and define incident/credential-rotation procedures.
 
 ## Release gates
