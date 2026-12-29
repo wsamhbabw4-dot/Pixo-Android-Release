@@ -5,6 +5,7 @@ import { deleteApp, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import {
   enforceUserRateLimit,
+  enforceDiagnosticRateLimit,
   requireOperationOwner,
   saveOperationOwner,
 } from "./identity.js";
@@ -43,6 +44,14 @@ test("Firestore emulator enforces concurrent quotas and operation ownership", {
   assert.equal(
     attempts.filter((result) => result.status === "rejected" && result.reason?.status === 429).length,
     4,
+  );
+
+  for (let index = 0; index < 4; index += 1) {
+    await enforceDiagnosticRateLimit(firestore, ownerUid, now);
+  }
+  await assert.rejects(
+    enforceDiagnosticRateLimit(firestore, ownerUid, now),
+    { status: 429 },
   );
 
   await saveOperationOwner(firestore.collection("veo_operations"), operationName, ownerUid);
