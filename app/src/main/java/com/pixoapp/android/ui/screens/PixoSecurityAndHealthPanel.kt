@@ -288,7 +288,13 @@ private suspend fun runAuthenticatedSpeedTest(context: Context, baseUrl: String)
     withContext(Dispatchers.IO) {
         require(baseUrl.startsWith("https://")) { "اختبار السرعة يتطلب عنوان خادم HTTPS مهيأ." }
         val parsedBase = URL(baseUrl)
-        require(parsedBase.protocol == "https" && parsedBase.host.isNotBlank() &&\n            parsedBase.userInfo == null && parsedBase.ref == null && parsedBase.query == null &&\n            (parsedBase.path.isEmpty() || parsedBase.path == "/")) {
+        require(
+            parsedBase.protocol == "https" && parsedBase.host.isNotBlank() &&
+                parsedBase.userInfo == null && parsedBase.ref == null && parsedBase.query == null &&
+                (parsedBase.path.isEmpty() || parsedBase.path == "/"),
+        ) {
+            "عنوان خادم الاختبار غير آمن."
+        }
             "عنوان خادم الاختبار غير آمن."
         }
         require(BuildConfig.FIREBASE_APP_ID.isNotBlank() &&
