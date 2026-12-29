@@ -176,6 +176,14 @@ async function route(request, response) {
     return sendJson(response, 200, { status: "ok" });
   }
   if (!enforceRateLimit(request, response, url.pathname)) return;
+  const appCheckToken = request.headers["x-firebase-appcheck"];
+  if (
+    typeof appCheckToken !== "string" ||
+    appCheckToken.split(".").length !== 3 ||
+    appCheckToken.split(".").some((part) => part.length === 0)
+  ) {
+    throw Object.assign(new Error("App verification required."), { status: 401 });
+  }
   const firebase = getFirebaseServices();
   const consumeAppCheckToken =
     (request.method === "POST" && url.pathname === "/v1/videos") ||
