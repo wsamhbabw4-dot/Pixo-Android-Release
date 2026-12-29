@@ -55,6 +55,23 @@ every generation, status, and download request. Keep the Gemini API key restrict
 monitor Cloud Run and Gemini quotas, and configure billing alerts; App Check is
 app attestation, not user authentication.
 
+## Production security requirements
+
+The current App Check check attests that a request comes from an allowed app; it
+does **not** authenticate an individual user or establish ownership of a Veo
+operation. Before enabling public production use, add Firebase Authentication
+(or an equivalent verified user identity) and bind every created operation to
+that user. Status and download requests must verify ownership server-side; an
+operation name must never be treated as an authorization secret.
+
+The current in-process rate limiter is a temporary abuse-control layer only. It
+resets on process restart, is not shared across Cloud Run instances, and uses the
+direct socket address, which may not represent the original client behind a
+proxy. Before production, enforce distributed limits at an API gateway or
+shared rate-limit store, apply per-user generation quotas, and configure provider
+spending limits and alerts. Do not interpret the current limiter as a production
+DDoS or cost-abuse defense.
+
 ## Configure Android builds
 
 Set these Gradle properties in an untracked `~/.gradle/gradle.properties` file,
