@@ -23,7 +23,7 @@ The following are implemented safeguards, not a guarantee against compromise:
 - Veo download URLs are restricted to HTTPS on generativelanguage.googleapis.com; redirects are rejected.
 - Veo provider JSON responses are size-limited; video downloads require MP4 content and are capped at 200 MiB while streaming.
 - Veo backend HTTP request/header timeouts and per-source in-memory throttling are configured.
-- CI checks Android unit tests, Android lint, a debug build, and Veo backend JavaScript syntax.
+- CI checks Android unit tests, Android lint, a debug build, and Veo backend JavaScript syntax. Veo tests include a Firestore Emulator integration test, but it is skipped unless the emulator is started.
 - CodeQL scans Kotlin/Java and JavaScript/TypeScript source.
 
 ## Security gaps and planned work
@@ -41,7 +41,7 @@ The following items remain open; do not describe Pixo Security as complete until
 
 - No known critical/high dependency or CodeQL findings remain unexplained.
 - Android unit tests, lint, and release build complete successfully.
-- Backend tests cover invalid App Check tokens, Firebase bearer-token verification, operation ownership, and cross-user denial; provider and download edge-case coverage remains ongoing.
+- Backend tests cover Firebase bearer-token verification, operation ownership, cross-user denial, and per-user request/generation quota boundaries. A Firestore Emulator integration test covers concurrent transactions and ownership against the emulator, but must be run explicitly; App Check cryptographic and provider/download edge-case coverage remains ongoing.
 - Firestore per-user quotas are implemented; concurrency controls, provider hard quotas, billing alerts, and managed gateway protection are required before broad public Veo access.
 - A signed release is reviewed and tested on supported Android versions and representative devices.
 - Privacy disclosures accurately describe data sent to AI providers and custom endpoints.
