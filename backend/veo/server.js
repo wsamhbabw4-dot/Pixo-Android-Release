@@ -1,6 +1,7 @@
 import { createPublicKey, verify } from "node:crypto";
 import { createServer } from "node:http";
-import { Readable } from "node:stream";
+import { Readable, Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 
 const port = Number(process.env.PORT || 8080);
 const apiKey = process.env.GEMINI_API_KEY;
@@ -9,6 +10,8 @@ const appId = process.env.FIREBASE_APP_ID;
 const apiBase = "https://generativelanguage.googleapis.com/v1beta";
 const jwksUrl = "https://firebaseappcheck.googleapis.com/v1/jwks";
 const maxRequestBytes = 16 * 1024;
+const maxProviderJsonBytes = 1024 * 1024;
+const maxVideoBytes = 200 * 1024 * 1024;
 const rateLimitWindowMs = 60_000;
 const rateLimitMaxRequests = 90;
 const generationLimitMaxRequests = 4;
@@ -127,6 +130,28 @@ function validateOperationName(name) {
   return name;
 }
 
+async function readLimitedText(response, limit) {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) {
+        await reader.cancel();
+        throw Object.assign(new Error("The provider response is too large."), { status: 502 });
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, size).toString("utf8");
+}
+
 async function geminiJson(url, body) {
   const response = await fetch(url, {
     method: body ? "POST" : "GET",
@@ -135,9 +160,18 @@ async function geminiJson(url, body) {
       ...(body ? { "content-type": "application/json" } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
+    redirect: "error",
     signal: AbortSignal.timeout(60_000),
   });
-  const text = await response.text();
+  const contentType = response.headers.get("content-type") || "";
+  if (!contentType.toLowerCase().includes("application/json")) {
+    throw Object.assign(new Error("The video provider returned an unexpected response type."), { status: 502 });
+  }
+  const declaredLength = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > maxProviderJsonBytes) {
+    throw Object.assign(new Error("The provider response is too large."), { status: 502 });
+  }
+  const text = await readLimitedText(response, maxProviderJsonBytes);
   let data;
   try {
     data = JSON.parse(text);
@@ -221,12 +255,33 @@ async function route(request, response) {
     if (!videoResponse.ok || !videoResponse.body) {
       throw Object.assign(new Error("Unable to download the generated video."), { status: 502 });
     }
+    const videoType = (videoResponse.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    const declaredVideoLength = Number(videoResponse.headers.get("content-length"));
+    if (
+      videoType !== "video/mp4" ||
+      (Number.isFinite(declaredVideoLength) && declaredVideoLength > maxVideoBytes)
+    ) {
+      await videoResponse.body.cancel();
+      throw Object.assign(new Error("The video provider returned an unsupported or oversized file."), { status: 502 });
+    }
+    let downloadedBytes = 0;
+    const sizeGuard = new Transform({
+      transform(chunk, encoding, callback) {
+        downloadedBytes += chunk.length;
+        if (downloadedBytes > maxVideoBytes) {
+          callback(Object.assign(new Error("The generated video exceeds the download limit."), { status: 502 }));
+          return;
+        }
+        callback(null, chunk);
+      },
+    });
     response.writeHead(200, {
       "content-type": "video/mp4",
       "content-disposition": 'attachment; filename="pixo-veo.mp4"',
       "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
     });
-    Readable.fromWeb(videoResponse.body).pipe(response);
+    await pipeline(Readable.fromWeb(videoResponse.body), sizeGuard, response);
     return;
   }
 
