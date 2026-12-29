@@ -1,4 +1,8 @@
 import { createPublicKey, verify } from "node:crypto";
+import { applicationDefault, getApps, initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import { getFirestore } from "firebase-admin/firestore";
+import { requireOperationOwner, saveOperationOwner, verifyFirebaseUser } from "./identity.js";
 import { createServer } from "node:http";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -7,6 +11,8 @@ const port = Number(process.env.PORT || 8080);
 const apiKey = process.env.GEMINI_API_KEY;
 const projectNumber = process.env.FIREBASE_PROJECT_NUMBER;
 const appId = process.env.FIREBASE_APP_ID;
+const firebaseProjectId = process.env.FIREBASE_PROJECT_ID;
+let firebaseServices;
 const apiBase = "https://generativelanguage.googleapis.com/v1beta";
 const jwksUrl = "https://firebaseappcheck.googleapis.com/v1/jwks";
 const maxRequestBytes = 16 * 1024;
@@ -18,6 +24,25 @@ const generationLimitMaxRequests = 4;
 const clientRequests = new Map();
 let cachedKeys;
 let keysExpireAt = 0;
+
+function getFirebaseServices() {
+  if (!firebaseProjectId) {
+    throw new Error("FIREBASE_PROJECT_ID must be configured for Veo user authentication.");
+  }
+  if (!firebaseServices) {
+    const app = getApps().find((candidate) => candidate.name === "pixo-veo-backend")
+      || initializeApp({
+        credential: applicationDefault(),
+        projectId: firebaseProjectId,
+      }, "pixo-veo-backend");
+    const firestore = getFirestore(app);
+    firebaseServices = {
+      auth: getAuth(app),
+      operations: firestore.collection("veo_operations"),
+    };
+  }
+  return firebaseServices;
+}
 
 function enforceRateLimit(request, response, pathname) {
   const address = request.socket.remoteAddress || "unknown";
@@ -192,6 +217,8 @@ async function route(request, response) {
   }
   if (!enforceRateLimit(request, response, url.pathname)) return;
   await verifyAppCheck(request);
+  const firebase = getFirebaseServices();
+  const ownerUid = await verifyFirebaseUser(firebase.auth, request);
 
   if (request.method === "POST" && url.pathname === "/v1/videos") {
     const body = await readJson(request);
@@ -214,11 +241,14 @@ async function route(request, response) {
     if (typeof operation.name !== "string") {
       throw Object.assign(new Error("The provider did not return an operation name."), { status: 502 });
     }
-    return sendJson(response, 202, { name: validateOperationName(operation.name) });
+    const name = validateOperationName(operation.name);
+    await saveOperationOwner(firebase.operations, name, ownerUid);
+    return sendJson(response, 202, { name });
   }
 
   if (request.method === "GET" && url.pathname === "/v1/videos/status") {
     const name = validateOperationName(url.searchParams.get("name"));
+    await requireOperationOwner(firebase.operations, name, ownerUid);
     const operation = await geminiJson(`${apiBase}/${name}`);
     if (operation.error) {
       return sendJson(response, 200, {
@@ -231,6 +261,7 @@ async function route(request, response) {
 
   if (request.method === "GET" && url.pathname === "/v1/videos/download") {
     const name = validateOperationName(url.searchParams.get("name"));
+    await requireOperationOwner(firebase.operations, name, ownerUid);
     const operation = await geminiJson(`${apiBase}/${name}`);
     const videoUri = operation.response?.generateVideoResponse?.generatedSamples?.[0]?.video?.uri;
     if (!operation.done || typeof videoUri !== "string") {
