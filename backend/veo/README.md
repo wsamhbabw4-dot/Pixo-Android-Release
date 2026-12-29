@@ -51,6 +51,10 @@ gcloud secrets add-iam-policy-binding pixo-gemini-api-key \
 gcloud projects add-iam-policy-binding "$GCP_PROJECT_ID" \
   --member="serviceAccount:pixo-veo-runtime@${GCP_PROJECT_ID}.iam.gserviceaccount.com" \
   --role=roles/datastore.user
+gcloud firestore fields ttls update expiresAt \\
+  --collection-group=veo_rate_limits \\
+  --database="(default)" \\
+  --enable-ttl
 gcloud run deploy pixo-veo \
   --source backend/veo \
   --region "$GCP_REGION" \
@@ -80,13 +84,13 @@ require Anonymous sign-in to be enabled, a Firestore database to exist, and the
 Cloud Run runtime service account to have `roles/datastore.user`; a missing
 configuration fails closed.
 
-The current in-process rate limiter is a temporary abuse-control layer only. It
-resets on process restart, is not shared across Cloud Run instances, and uses the
-direct socket address, which may not represent the original client behind a
-proxy. Before production, enforce distributed limits at an API gateway or
-shared rate-limit store, apply per-user generation quotas, and configure provider
-spending limits and alerts. Do not interpret the current limiter as a production
-DDoS or cost-abuse defense.
+Authenticated requests also use Firestore transactions for distributed
+per-user quotas: 90 requests and 4 generation starts per one-minute bucket. The
+`veo_rate_limits` collection uses an `expiresAt` field; enable Firestore TTL for
+that field with the command above. The in-process source-address limiter remains
+an additional best-effort safeguard only. It is not a distributed DDoS defense;
+before broad public production, add managed gateway protection, concurrency
+controls, provider spending limits, and billing alerts.
 
 ## Configure Android builds
 
