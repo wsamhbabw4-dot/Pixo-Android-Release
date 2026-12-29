@@ -43,8 +43,8 @@ export FIREBASE_PROJECT_ID="$GCP_PROJECT_ID"
 
 gcloud config set project "$GCP_PROJECT_ID"
 # Authenticate the Firebase CLI before deploying the deny-by-default rules.
-npx --yes firebase-tools@16.0.1 deploy --only firestore:rules \
-  --project "$GCP_PROJECT_ID" --config firebase.json
+(cd backend/veo && npx --yes firebase-tools@16.0.1 deploy --only firestore:rules \
+  --project "$GCP_PROJECT_ID" --config firebase.json)
 gcloud secrets create pixo-gemini-api-key
 read -rs -p 'Gemini API key: ' GEMINI_API_KEY
 printf '\n'
