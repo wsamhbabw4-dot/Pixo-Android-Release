@@ -112,15 +112,9 @@ class AiRepository(context: Context) {
                     if (customEndpoint.isBlank()) {
                         throw IllegalArgumentException("أدخل عنوان واجهة API المخصصة.")
                     }
-                    val url = URL(customEndpoint)
-                    if (
-                        url.protocol != "https" &&
-                            !(BuildConfig.DEBUG && url.host in setOf("localhost", "127.0.0.1"))
-                    ) {
-                        throw IllegalArgumentException("يجب أن يستخدم عنوان API اتصال HTTPS آمناً.")
-                    }
+                    val url = parseCustomEndpoint(customEndpoint)
                     AiRequest(
-                        customEndpoint,
+                        url.toExternalForm(),
                         "POST",
                         JSONObject()
                             .put("prompt", enhancedPrompt(prompt, tier))
@@ -228,6 +222,37 @@ class AiRepository(context: Context) {
         }
         if (text.isBlank()) throw IllegalStateException("استجاب المزود من دون نص قابل للاستخدام.")
         return text.trim()
+    }
+}
+
+private fun parseCustomEndpoint(value: String): URL {
+    if (value.length > 2_048) {
+        throw IllegalArgumentException("عنوان API المخصص أطول من الحد المسموح.")
+    }
+    val uri = try {
+        java.net.URI(value.trim())
+    } catch (error: Exception) {
+        throw IllegalArgumentException("عنوان API المخصص غير صالح.", error)
+    }
+    val host = uri.host
+    val isDebugLoopback = BuildConfig.DEBUG &&
+        host in setOf("localhost", "127.0.0.1") &&
+        uri.scheme.equals("http", ignoreCase = true)
+    if (
+        !uri.isAbsolute ||
+        uri.isOpaque ||
+        host.isNullOrBlank() ||
+        uri.userInfo != null ||
+        uri.fragment != null ||
+        (!uri.scheme.equals("https", ignoreCase = true) && !isDebugLoopback) ||
+        (uri.port != -1 && uri.port !in 1..65_535)
+    ) {
+        throw IllegalArgumentException("يجب أن يستخدم عنوان API اتصال HTTPS آمناً دون بيانات اعتماد مضمنة.")
+    }
+    return try {
+        uri.toURL()
+    } catch (error: Exception) {
+        throw IllegalArgumentException("عنوان API المخصص غير صالح.", error)
     }
 }
 
