@@ -237,7 +237,8 @@ class VeoVideoGenerator(private val context: Context) {
                 user.getIdToken(false),
                 APP_CHECK_TIMEOUT_SECONDS,
                 TimeUnit.SECONDS,
-            ).token
+            ).token?.takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException("تعذر الحصول على رمز هوية Veo.")
         }
     }
 
