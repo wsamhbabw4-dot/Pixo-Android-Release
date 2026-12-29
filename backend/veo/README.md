@@ -47,13 +47,16 @@ gcloud iam service-accounts create pixo-veo-runtime
 gcloud secrets add-iam-policy-binding pixo-gemini-api-key \
   --member="serviceAccount:pixo-veo-runtime@${GCP_PROJECT_ID}.iam.gserviceaccount.com" \
   --role=roles/secretmanager.secretAccessor
+gcloud projects add-iam-policy-binding "$GCP_PROJECT_ID" \
+  --member="serviceAccount:pixo-veo-runtime@${GCP_PROJECT_ID}.iam.gserviceaccount.com" \
+  --role=roles/datastore.user
 gcloud run deploy pixo-veo \
   --source backend/veo \
   --region "$GCP_REGION" \
   --allow-unauthenticated \
   --service-account="pixo-veo-runtime@${GCP_PROJECT_ID}.iam.gserviceaccount.com" \
   --set-secrets GEMINI_API_KEY=pixo-gemini-api-key:latest \
-  --set-env-vars "FIREBASE_PROJECT_NUMBER=${FIREBASE_PROJECT_NUMBER},FIREBASE_APP_ID=${FIREBASE_APP_ID}" \
+  --set-env-vars "FIREBASE_PROJECT_NUMBER=${FIREBASE_PROJECT_NUMBER},FIREBASE_APP_ID=${FIREBASE_APP_ID},FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID}" \
   --min 0 \
   --max 3 \
   --timeout 3600
