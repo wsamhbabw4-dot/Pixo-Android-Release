@@ -51,9 +51,9 @@ gcloud secrets add-iam-policy-binding pixo-gemini-api-key \
 gcloud projects add-iam-policy-binding "$GCP_PROJECT_ID" \
   --member="serviceAccount:pixo-veo-runtime@${GCP_PROJECT_ID}.iam.gserviceaccount.com" \
   --role=roles/datastore.user
-gcloud firestore fields ttls update expiresAt \\
-  --collection-group=veo_rate_limits \\
-  --database="(default)" \\
+gcloud firestore fields ttls update expiresAt \
+  --collection-group=veo_rate_limits \
+  --database="(default)" \
   --enable-ttl
 gcloud run deploy pixo-veo \
   --source backend/veo \
