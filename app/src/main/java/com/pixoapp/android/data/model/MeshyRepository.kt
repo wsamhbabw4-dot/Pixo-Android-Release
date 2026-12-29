@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.pixoapp.android.data.NetworkStatus
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -70,7 +71,9 @@ class MeshyRepository(context: Context) {
                 .toString(),
         )
         val taskId = JSONObject(taskResponse).optString("result")
-        if (taskId.isBlank()) throw IOException("لم يُرجع Meshy رقم مهمة صالحاً.")
+        if (!TASK_ID_PATTERN.matches(taskId)) {
+            throw IOException("لم يُرجع Meshy معرّف مهمة صالحاً.")
+        }
 
         repeat(MAX_POLL_ATTEMPTS) {
             delay(POLL_INTERVAL_MS)
@@ -114,7 +117,15 @@ class MeshyRepository(context: Context) {
             if (body != null) connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val response = stream?.use {
+                it.readLimitedText(if (code in 200..299) MAX_RESPONSE_BYTES else MAX_ERROR_BYTES)
+            }.orEmpty()
+            if (code in 200..299) {
+                val contentType = connection.contentType?.substringBefore(';')?.trim()?.lowercase()
+                if (contentType != "application/json") {
+                    throw IOException("أعاد Meshy نوع استجابة غير متوقع.")
+                }
+            }
             if (code !in 200..299) {
                 throw IOException("رفض Meshy الطلب ($code): ${response.take(MAX_ERROR_CHARS)}")
             }
@@ -122,6 +133,22 @@ class MeshyRepository(context: Context) {
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun java.io.InputStream.readLimitedText(maxBytes: Int): String {
+        val buffer = ByteArray(8 * 1024)
+        val output = ByteArrayOutputStream()
+        var totalBytes = 0
+        while (true) {
+            val remaining = maxBytes + 1 - totalBytes
+            if (remaining <= 0) throw IOException("استجابة Meshy أكبر من الحد المسموح.")
+            val bytesRead = read(buffer, 0, minOf(buffer.size, remaining))
+            if (bytesRead == -1) break
+            output.write(buffer, 0, bytesRead)
+            totalBytes += bytesRead
+            if (totalBytes > maxBytes) throw IOException("استجابة Meshy أكبر من الحد المسموح.")
+        }
+        return output.toByteArray().toString(Charsets.UTF_8)
     }
 
     private fun downloadModel(modelUrl: String): File {
@@ -199,6 +226,9 @@ class MeshyRepository(context: Context) {
         private const val CONNECT_TIMEOUT_MS = 30_000
         private const val READ_TIMEOUT_MS = 60_000
         private const val MAX_ERROR_CHARS = 1_000
+        private const val MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+        private const val MAX_ERROR_BYTES = 16 * 1024
+        private val TASK_ID_PATTERN = Regex("^[A-Za-z0-9_-]{1,128}$")
         private const val MAX_DOWNLOAD_REDIRECTS = 3
         private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
     }
