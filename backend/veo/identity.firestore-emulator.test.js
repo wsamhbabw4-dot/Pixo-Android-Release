@@ -13,6 +13,7 @@ const emulatorEnabled = Boolean(process.env.FIRESTORE_EMULATOR_HOST);
 
 test("Firestore emulator enforces concurrent quotas and operation ownership", {
   skip: !emulatorEnabled,
+  timeout: 120_000,
 }, async (t) => {
   const projectId = process.env.GCLOUD_PROJECT || "demo-pixo-security";
   const app = initializeApp({ projectId }, `pixo-security-test-${randomUUID()}`);
