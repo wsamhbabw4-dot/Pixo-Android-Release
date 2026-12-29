@@ -152,7 +152,7 @@ internal fun PixoSecurityAndHealthPanel() {
                 when {
                     speedTest.downloadMbps != null && speedTest.uploadMbps != null ->
                         Text("التنزيل: %.2f Mbps  •  الرفع: %.2f Mbps".format(speedTest.downloadMbps, speedTest.uploadMbps))
-                    speedTest.error != null -> Text(speedTest.error, color = MaterialTheme.colorScheme.error)
+                    speedTest.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     BuildConfig.VEO_BACKEND_URL.isBlank() -> Text("اختبار السرعة غير متاح قبل إعداد عنوان الخادم.")
                 }
             }
