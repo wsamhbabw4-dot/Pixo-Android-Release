@@ -28,8 +28,8 @@ test("Firestore emulator enforces concurrent quotas and operation ownership", {
     await Promise.all([
       firestore.collection("veo_rate_limits").doc(rateLimitId).delete(),
       firestore.collection("veo_operations").doc(operationId).delete(),
-      deleteApp(app),
     ]);
+    await deleteApp(app);
   });
 
   const generationRequest = { method: "POST" };
