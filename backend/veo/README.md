@@ -10,7 +10,16 @@ with a valid Firebase App Check token for the configured Firebase app.
    `com.pixoapp.android`.
 2. Enable App Check for the Android app and select Play Integrity. Register the
    Play signing certificate with Play Integrity before distributing through Play.
-3. Record the Firebase app ID, Web API key, project ID, and numeric project number.
+3. In Firebase Console → Authentication → Sign-in method, enable **Anonymous**.
+   The app creates a Firebase anonymous user when Veo is first used; no sign-in
+   screen is shown. Clearing app data or reinstalling can lose that anonymous
+   identity and its ability to resume prior operations unless account linking is
+   added later.
+4. Create a Cloud Firestore database in the same Firebase project (production
+   mode is recommended). The backend stores the owner UID and operation name in
+   the `veo_operations` collection; the Android client does not access this
+   collection directly.
+5. Record the Firebase app ID, Web API key, project ID, and numeric project number.
    The app ID and API key are public Firebase configuration values, not secrets.
 
 ## Deploy the backend
@@ -25,6 +34,7 @@ export GCP_PROJECT_ID="replace-with-your-gcp-project-id"
 export GCP_REGION="replace-with-your-region"
 export FIREBASE_PROJECT_NUMBER="replace-with-your-firebase-project-number"
 export FIREBASE_APP_ID="replace-with-your-firebase-app-id"
+export FIREBASE_PROJECT_ID="$GCP_PROJECT_ID"
 
 gcloud config set project "$GCP_PROJECT_ID"
 gcloud secrets create pixo-gemini-api-key
@@ -57,12 +67,14 @@ app attestation, not user authentication.
 
 ## Production security requirements
 
-The current App Check check attests that a request comes from an allowed app; it
-does **not** authenticate an individual user or establish ownership of a Veo
-operation. Before enabling public production use, add Firebase Authentication
-(or an equivalent verified user identity) and bind every created operation to
-that user. Status and download requests must verify ownership server-side; an
-operation name must never be treated as an authorization secret.
+App Check attests that a request comes from an allowed app; it does **not**
+authenticate an individual user. The backend additionally verifies Firebase
+Authentication ID tokens and stores each generated operation's owner UID in
+Firestore. Status and download requests check that owner before contacting the
+video provider. Operation names are not authorization secrets. These controls
+require Anonymous sign-in to be enabled, a Firestore database to exist, and the
+Cloud Run runtime service account to have `roles/datastore.user`; a missing
+configuration fails closed.
 
 The current in-process rate limiter is a temporary abuse-control layer only. It
 resets on process restart, is not shared across Cloud Run instances, and uses the
