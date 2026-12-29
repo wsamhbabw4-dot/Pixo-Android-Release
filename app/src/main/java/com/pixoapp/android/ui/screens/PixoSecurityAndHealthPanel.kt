@@ -132,9 +132,9 @@ internal fun PixoSecurityAndHealthPanel() {
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("اختبار سرعة الإنترنت الفعلي", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("اختبار سرعة الاتصال بخادم Pixo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "ينقل الاختبار حتى 256 KiB في كل اتجاه عبر خادم Pixo. يتطلب Firebase وApp Check، وبحد أقصى اختبارين في الدقيقة لكل مستخدم.",
+                    "يقيس النقل بين جهازك وخادم Pixo حتى 256 KiB في كل اتجاه؛ لا يمثل اختباراً عاماً لكل الإنترنت. يتطلب Firebase وApp Check، وبحد أقصى اختبارين في الدقيقة لكل مستخدم.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -288,7 +288,7 @@ private suspend fun runAuthenticatedSpeedTest(context: Context, baseUrl: String)
     withContext(Dispatchers.IO) {
         require(baseUrl.startsWith("https://")) { "اختبار السرعة يتطلب عنوان خادم HTTPS مهيأ." }
         val parsedBase = URL(baseUrl)
-        require(parsedBase.protocol == "https" && parsedBase.userInfo == null && parsedBase.ref == null) {
+        require(parsedBase.protocol == "https" && parsedBase.host.isNotBlank() &&\n            parsedBase.userInfo == null && parsedBase.ref == null && parsedBase.query == null &&\n            (parsedBase.path.isEmpty() || parsedBase.path == "/")) {
             "عنوان خادم الاختبار غير آمن."
         }
         require(BuildConfig.FIREBASE_APP_ID.isNotBlank() &&
