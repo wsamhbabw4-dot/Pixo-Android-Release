@@ -92,6 +92,22 @@ an additional best-effort safeguard only. It is not a distributed DDoS defense;
 before broad public production, add managed gateway protection, concurrency
 controls, provider spending limits, and billing alerts.
 
+## Run backend security tests
+
+The normal `npm test` command runs the deterministic unit tests. A Firestore
+Emulator integration test is also included and is skipped unless
+`FIRESTORE_EMULATOR_HOST` is set. To run the suite against a local emulator
+(after installing the Firebase CLI):
+
+```sh
+npx firebase-tools emulators:exec --only firestore --project demo-pixo-security "npm test"
+```
+
+The emulator test exercises concurrent generation quota transactions and
+cross-user operation ownership against Firestore itself. The regular CI job
+does not start the emulator, so a skipped emulator test is not evidence of a
+successful Firestore integration run.
+
 ## Configure Android builds
 
 Set these Gradle properties in an untracked `~/.gradle/gradle.properties` file,
