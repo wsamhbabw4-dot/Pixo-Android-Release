@@ -30,8 +30,7 @@ import com.pixoapp.android.BuildConfig
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
-import com.google.firebase.appcheck.FirebaseAppCheck
-import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
+import com.pixoapp.android.data.firebase.PixoFirebaseAppCheck
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -308,9 +307,7 @@ private suspend fun runAuthenticatedSpeedTest(context: Context, baseUrl: String)
                 ?: FirebaseApp.initializeApp(context, options, "pixo-veo")
                 ?: throw IllegalStateException("تعذر تهيئة Firebase.")
         }
-        val appCheck = FirebaseAppCheck.getInstance(app).also {
-            it.installAppCheckProviderFactory(PlayIntegrityAppCheckProviderFactory.getInstance())
-        }
+        val appCheck = PixoFirebaseAppCheck.getInstance(app)
         val auth = FirebaseAuth.getInstance(app)
         val user = auth.currentUser ?: Tasks.await(auth.signInAnonymously(), 30, TimeUnit.SECONDS).user
             ?: throw IllegalStateException("تعذر إنشاء هوية اختبار آمنة.")
