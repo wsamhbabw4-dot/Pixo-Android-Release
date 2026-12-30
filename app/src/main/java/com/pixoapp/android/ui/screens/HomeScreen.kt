@@ -148,7 +148,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 val duration = withContext(Dispatchers.IO) {
                     videoRepository.durationMs(uri)
                 }
-                if (duration <= 0) throw IllegalArgumentException("مدة الفيديو غير صالحة.")
+                if (duration <= 0) throw IllegalArgumentException(getApplication<Application>().getString(R.string.video_duration_invalid))
                 mutableVideoState.value = loadingState.copy(
                     selectedUri = uri,
                     durationMs = duration,
@@ -160,7 +160,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 mutableVideoState.value = loadingState.copy(
                     selectedUri = uri,
                     isLoading = false,
-                    error = exception.message ?: "تعذر فتح الفيديو.",
+                    error = exception.message ?: getApplication<Application>().getString(R.string.video_open_failed),
                 )
             }
         }
@@ -198,18 +198,18 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun generateVideo(prompt: String, aspectRatio: String, resolution: String) {
         if (prompt.isBlank()) {
-            mutableVideoGenerationState.value = VideoGenerationUiState(error = "اكتب وصف الفيديو المطلوب.")
+            mutableVideoGenerationState.value = VideoGenerationUiState(error = getApplication<Application>().getString(R.string.video_prompt_required))
             return
         }
         if (!NetworkStatus.isConnected(getApplication())) {
             mutableVideoGenerationState.value = VideoGenerationUiState(
-                error = "توليد الفيديو بالذكاء الاصطناعي يحتاج اتصالاً بالإنترنت.",
+                error = getApplication<Application>().getString(R.string.video_online_required),
             )
             return
         }
         if (prompt.length > MAX_VEO_PROMPT_LENGTH) {
             mutableVideoGenerationState.value = VideoGenerationUiState(
-                error = "يجب ألا يتجاوز وصف الفيديو 2000 حرفاً.",
+                error = getApplication<Application>().getString(R.string.video_prompt_too_long),
             )
             return
         }
@@ -234,7 +234,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             .apply()
         mutableVideoGenerationState.value = VideoGenerationUiState(
             isGenerating = true,
-            status = "أُضيف إنشاء الفيديو إلى المهام الخلفية.",
+            status = getApplication<Application>().getString(R.string.video_generation_queued),
         )
     }
 
@@ -264,7 +264,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         mutableVideoState.value = current.copy(
             isExporting = true,
             error = null,
-            status = "بدأ تصدير الفيديو في الخلفية.",
+            status = getApplication<Application>().getString(R.string.video_export_started),
             exportedUri = null,
         )
     }
@@ -292,19 +292,23 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun generate(prompt: String, aspectRatio: String, tier: String, category: String) {
         if (prompt.isBlank()) {
-            mutableAiError.value = "أدخل وصفاً للمشروع قبل تشغيل الذكاء الاصطناعي."
+            mutableAiError.value = getApplication<Application>().getString(R.string.ai_prompt_required)
             return
         }
         if (!NetworkStatus.isConnected(getApplication())) {
-            mutableAiError.value = "ميزات الذكاء الاصطناعي تحتاج اتصالاً بالإنترنت."
+            mutableAiError.value = getApplication<Application>().getString(R.string.ai_online_required)
             return
         }
         viewModelScope.launch {
             mutableAiLoading.value = true
             mutableAiError.value = ""
             try {
-                val enhancedPrompt =
-                            "$prompt\nنوع القسم: $category\nالأبعاد: $aspectRatio\nالمستوى الإبداعي: $tier"
+                val isEnglish = getApplication<Application>().resources.configuration.locale?.language == "en"
+                val enhancedPrompt = if (isEnglish) {
+                    "$prompt\nCategory: $category\nAspect ratio: $aspectRatio\nCreative tier: $tier"
+                } else {
+                    "$prompt\nنوع القسم: $category\nالأبعاد: $aspectRatio\nالمستوى الإبداعي: $tier"
+                }
                 val result = aiRepository.generate(
                     enhancedPrompt,
                     mutableAiProvider.value,
@@ -315,7 +319,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 mutableGeneratedText.value = result.text
             } catch (exception: Exception) {
                 mutableAiError.value = exception.message
-                    ?: "تعذر الاتصال بمزود الذكاء الاصطناعي."
+                    ?: getApplication<Application>().getString(R.string.ai_provider_unavailable)
             } finally {
                 mutableAiLoading.value = false
             }
@@ -333,7 +337,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 mutableUiState.value = HomeUiState.Success(repository.listProjects())
             } catch (exception: IOException) {
                 mutableUiState.value = HomeUiState.Error(
-                    exception.message ?: "حدث خطأ أثناء تحميل بيانات الاستوديو.",
+                    exception.message ?: getApplication<Application>().getString(R.string.studio_load_failed),
                 )
             }
         }
@@ -375,7 +379,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> {
                 mutableVideoGenerationState.value = current.copy(
                     isGenerating = true,
-                    status = "المهمة محفوظة بالخلفية وتنتظر الاتصال أو موارد الجهاز؛ ستستأنف تلقائياً.",
+                    status = getApplication<Application>().getString(R.string.veo_waiting),
                     error = null,
                 )
             }
@@ -383,7 +387,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 mutableVideoGenerationState.value = current.copy(
                     isGenerating = true,
                     status = work.progress.getString(VeoGenerationWorker.KEY_STATUS)
-                        ?: "ينشئ Veo الفيديو في الخلفية…",
+                        ?: getApplication<Application>().getString(R.string.veo_running),
                     error = null,
                 )
             }
@@ -393,7 +397,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 val duration = work.outputData.getLong(VeoGenerationWorker.KEY_DURATION_MS, 0)
                 mutableVideoGenerationState.value = VideoGenerationUiState(
                     resultUri = uri,
-                    status = "اكتمل الفيديو وأُضيف إلى المكتبة.",
+                    status = getApplication<Application>().getString(R.string.video_complete),
                 )
                 if (uri != null) {
                     mutableVideoState.value = mutableVideoState.value.copy(
@@ -410,7 +414,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             WorkInfo.State.FAILED, WorkInfo.State.CANCELLED -> {
                 mutableVideoGenerationState.value = VideoGenerationUiState(
                     error = work.outputData.getString(VeoGenerationWorker.KEY_ERROR)
-                        ?: "تعذر إنشاء الفيديو.",
+                        ?: getApplication<Application>().getString(R.string.video_generation_failed),
                 )
             }
         }
@@ -421,7 +425,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> {
                 mutableVideoState.value = mutableVideoState.value.copy(
                     isExporting = true,
-                    status = "المهمة محفوظة بالخلفية وتنتظر الموارد؛ ستبدأ تلقائياً.",
+                    status = getApplication<Application>().getString(R.string.export_waiting),
                     error = null,
                 )
             }
@@ -429,7 +433,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 mutableVideoState.value = mutableVideoState.value.copy(
                     isExporting = true,
                     status = work.progress.getString(VideoExportWorker.KEY_STATUS)
-                        ?: "يجري تصدير الفيديو في الخلفية…",
+                        ?: getApplication<Application>().getString(R.string.export_running),
                     error = null,
                 )
             }
@@ -448,7 +452,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     isExporting = false,
                     status = null,
                     error = work.outputData.getString(VideoExportWorker.KEY_ERROR)
-                        ?: "تعذر تصدير الفيديو.",
+                        ?: getApplication<Application>().getString(R.string.export_failed),
                 )
             }
         }
@@ -487,7 +491,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         generatedContent: String,
     ): Boolean {
         if (title.trim().isEmpty() || prompt.trim().isEmpty()) {
-            mutableUiState.value = HomeUiState.Error("أدخل عنواناً ووصفاً للمشروع.")
+            mutableUiState.value = HomeUiState.Error(getApplication<Application>().getString(R.string.project_fields_required))
             return false
         }
         return try {
@@ -504,7 +508,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             true
         } catch (exception: IOException) {
             mutableUiState.value = HomeUiState.Error(
-                exception.message ?: "تعذر حفظ المشروع.",
+                exception.message ?: getApplication<Application>().getString(R.string.project_save_failed),
             )
             false
         }
@@ -514,11 +518,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 if (!repository.deleteProject(projectId)) {
-                    throw IOException("تعذر حذف المشروع.")
+                    throw IOException(getApplication<Application>().getString(R.string.project_delete_failed))
                 }
                 mutableUiState.value = HomeUiState.Success(repository.listProjects())
             } catch (exception: IOException) {
-                mutableUiState.value = HomeUiState.Error("تعذر حذف المشروع.")
+                mutableUiState.value = HomeUiState.Error(getApplication<Application>().getString(R.string.project_delete_failed))
             }
         }
     }
@@ -563,7 +567,7 @@ fun HomeScreen(
             if (persistReadPermission(context, uri)) {
                 viewModel.selectVideo(uri)
             } else {
-                viewModel.reportVideoError("اختر ملفاً يسمح بحفظ إذن القراءة لاستمرار التصدير بالخلفية.")
+                viewModel.reportVideoError(context.getString(R.string.video_read_permission))
             }
         }
     }
@@ -579,7 +583,7 @@ fun HomeScreen(
                     videoState.aspectRatio,
                 )
             } else {
-                viewModel.reportVideoError("اختر ملفاً صوتياً يسمح بحفظ إذن القراءة.")
+                viewModel.reportVideoError(context.getString(R.string.audio_read_permission))
             }
         }
     }
@@ -711,6 +715,25 @@ private fun HomeMessageCard(
     }
 }
 
+
+@Composable
+private fun studioSectionLabel(section: String): String {
+    val resourceId = when (section) {
+        "مشاريع عامة" -> R.string.studio_section_general
+        "كتابة السيناريو" -> R.string.studio_section_screenwriting
+        "بناء الشخصيات" -> R.string.studio_section_characters
+        "وثائقيات" -> R.string.studio_section_documentaries
+        "أفلام قصيرة" -> R.string.studio_section_short_films
+        "إعلانات" -> R.string.studio_section_ads
+        "محتوى اجتماعي" -> R.string.studio_section_social
+        "تعليم" -> R.string.studio_section_education
+        "بودكاست" -> R.string.studio_section_podcasts
+        "قصص" -> R.string.studio_section_stories
+        else -> R.string.studio_section_general
+    }
+    return stringResource(resourceId)
+}
+
 @Composable
 private fun VideoGenerationCard(
     state: VideoGenerationUiState,
@@ -725,19 +748,19 @@ private fun VideoGenerationCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("توليد فيديو بالذكاء الاصطناعي", style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.home_video_gen_title), style = MaterialTheme.typography.titleLarge)
             Text(
-                "يُرسل الطلب عبر خادم Pixo آمن مع استمرار التوليد بالخلفية. قد تُطبق رسوم استخدام Veo على المشروع.",
+                stringResource(R.string.home_video_gen_description),
                 style = MaterialTheme.typography.bodySmall,
             )
             OutlinedTextField(
                 value = prompt,
                 onValueChange = { prompt = it.take(2_000) },
-                label = { Text("وصف الفيديو المطلوب (حتى 2000 حرف)") },
+                label = { Text(stringResource(R.string.home_video_prompt)) },
                 minLines = 3,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Text("نسبة الأبعاد")
+            Text(stringResource(R.string.home_aspect_ratio))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("16:9", "9:16").forEach { ratio ->
                     AssistChip(
@@ -746,12 +769,12 @@ private fun VideoGenerationCard(
                     )
                 }
             }
-            Text("دقة التوليد")
+            Text(stringResource(R.string.home_generation_resolution))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("720p", "1080p").forEach { option ->
                     AssistChip(
                         onClick = { resolution = option },
-                        label = { Text(option) },
+                        label = { Text(studioSectionLabel(option)) },
                     )
                 }
             }
@@ -763,7 +786,7 @@ private fun VideoGenerationCard(
                 if (state.isGenerating) {
                     CircularProgressIndicator(modifier = Modifier.padding(end = 8.dp))
                 }
-                Text(if (state.isGenerating) "ينشئ Veo الفيديو…" else "إنشاء فيديو")
+                Text(if (state.isGenerating) stringResource(R.string.home_veo_generating) else stringResource(R.string.home_create_video))
             }
             state.status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -786,26 +809,26 @@ private fun VideoEditorCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("محرر الفيديو", style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.home_video_editor), style = MaterialTheme.typography.titleLarge)
             Text(
-                "مكتبة مخرجات Pixo، وقص مع طبقة عنوان وموسيقى، ثم تصدير MP4 بالدقة المختارة.",
+                stringResource(R.string.home_video_editor_description),
                 style = MaterialTheme.typography.bodySmall,
             )
             if (state.library.isNotEmpty()) {
-                Text("مكتبة الفيديو (${state.library.size})")
+                Text(stringResource(R.string.home_video_library_count, state.library.size))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(state.library) { libraryUri ->
                         AssistChip(
                             onClick = { onSelectLibraryVideo(libraryUri) },
                             label = {
-                                Text(libraryUri.lastPathSegment?.takeLast(14) ?: "فيديو محفوظ")
+                                Text(libraryUri.lastPathSegment?.takeLast(14) ?: stringResource(R.string.home_saved_video))
                             },
                         )
                     }
                 }
             }
             Button(onClick = onPickVideo, modifier = Modifier.fillMaxWidth()) {
-                Text(if (state.selectedUri == null) "استيراد فيديو" else "اختيار فيديو آخر")
+                Text(if (state.selectedUri == null) stringResource(R.string.home_import_video) else stringResource(R.string.home_choose_another_video))
             }
             if (state.isLoading) {
                 CircularProgressIndicator()
@@ -832,7 +855,7 @@ private fun VideoEditorCard(
                         .height(220.dp),
                 )
                 Text(
-                    "حدّد الجزء: ${formatVideoTime(state.startMs)} — ${formatVideoTime(state.endMs)}",
+                    stringResource(R.string.home_select_segment, formatVideoTime(state.startMs), formatVideoTime(state.endMs)),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 RangeSlider(
@@ -848,17 +871,17 @@ private fun VideoEditorCard(
                     onValueChange = {
                         onLayerChange(it, state.musicUri, state.resolution, state.aspectRatio)
                     },
-                    label = { Text("طبقة نص على الفيديو") },
+                    label = { Text(stringResource(R.string.home_video_text_overlay)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Button(onClick = onPickMusic, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (state.musicUri == null) "إضافة طبقة موسيقى" else "تغيير الموسيقى")
+                    Text(if (state.musicUri == null) stringResource(R.string.home_add_music) else stringResource(R.string.home_change_music))
                 }
                 state.musicUri?.let {
-                    Text("تم اختيار ملف موسيقى.", style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.home_music_selected), style = MaterialTheme.typography.bodySmall)
                 }
-                Text("دقة التصدير")
+                Text(stringResource(R.string.home_export_resolution))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("144p", "240p", "720p", "1080p").forEach { option ->
                         AssistChip(
@@ -874,7 +897,7 @@ private fun VideoEditorCard(
                         )
                     }
                 }
-                Text("نسبة الأبعاد")
+                Text(stringResource(R.string.home_aspect_ratio))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("16:9", "9:16").forEach { option ->
                         AssistChip(
@@ -898,7 +921,7 @@ private fun VideoEditorCard(
                     if (state.isExporting) {
                         CircularProgressIndicator(modifier = Modifier.padding(end = 8.dp))
                     }
-                    Text(if (state.isExporting) "جارٍ تصدير الفيديو…" else "قص وتصدير MP4")
+                    Text(if (state.isExporting) stringResource(R.string.home_exporting_video) else stringResource(R.string.home_trim_export_mp4))
                 }
                 state.status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
@@ -907,7 +930,7 @@ private fun VideoEditorCard(
             }
             state.exportedUri?.let { exportedUri ->
                 Text(
-                    "تم تصدير الفيديو: $exportedUri",
+                    stringResource(R.string.home_exported_video, exportedUri.toString()),
                     color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -945,7 +968,8 @@ private fun StudioWorkspace(
     onExportVideo: () -> Unit,
     onGenerateVideo: (String, String, String) -> Unit,
     onOpen3dStudio: () -> Unit,
-) {
+ ) {
+    val resources = LocalContext.current.resources
     var editingId by remember { mutableStateOf<String?>(null) }
     var title by remember { mutableStateOf("") }
     var prompt by remember { mutableStateOf("") }
@@ -966,17 +990,17 @@ private fun StudioWorkspace(
         }
         item {
             Text(
-                text = "استوديو Pixo",
+                text = stringResource(R.string.home_studio_title),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = "أنشئ مشروعاً واحفظه محلياً على هذا الجهاز.",
+                text = stringResource(R.string.home_create_project_description),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
             )
             Button(onClick = onOpen3dStudio) {
-                Text("افتح استوديو 3D")
+                Text(stringResource(R.string.home_open_3d))
             }
         }
         item {
@@ -988,18 +1012,18 @@ private fun StudioWorkspace(
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
-                        label = { Text("عنوان المشروع") },
+                        label = { Text(stringResource(R.string.home_project_title)) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                     )
                     OutlinedTextField(
                         value = prompt,
                         onValueChange = { prompt = it },
-                        label = { Text("الوصف الإبداعي") },
+                        label = { Text(stringResource(R.string.home_creative_description)) },
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 4,
                     )
-                    Text("القسم", style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.home_category), style = MaterialTheme.typography.labelLarge)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(STUDIO_SECTIONS) { option ->
                             AssistChip(
@@ -1008,7 +1032,7 @@ private fun StudioWorkspace(
                             )
                         }
                     }
-                    Text("مزود الذكاء الاصطناعي", style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.home_ai_provider), style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AiProvider.entries.forEach { provider ->
                             AssistChip(
@@ -1017,7 +1041,7 @@ private fun StudioWorkspace(
                                     onSelectAiProvider(provider)
                                     apiKey = ""
                                 },
-                                label = { Text(provider.label) },
+                                label = { Text(stringResource(provider.labelRes)) },
                             )
                         }
                     }
@@ -1025,7 +1049,7 @@ private fun StudioWorkspace(
                         OutlinedTextField(
                             value = apiKey,
                             onValueChange = { apiKey = it },
-                            label = { Text("مفتاح API") },
+                            label = { Text(stringResource(R.string.home_api_key)) },
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
@@ -1034,14 +1058,14 @@ private fun StudioWorkspace(
                         OutlinedTextField(
                             value = customEndpoint,
                             onValueChange = { customEndpoint = it },
-                            label = { Text("عنوان واجهة API المخصصة") },
+                            label = { Text(stringResource(R.string.home_custom_api_endpoint)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         OutlinedTextField(
                             value = apiKey,
                             onValueChange = { apiKey = it },
-                            label = { Text("مفتاح API اختياري") },
+                            label = { Text(stringResource(R.string.home_optional_api_key)) },
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
@@ -1060,7 +1084,7 @@ private fun StudioWorkspace(
                                 modifier = Modifier.padding(end = 8.dp),
                             )
                         }
-                        Text(if (aiLoading) "يجري الإبداع…" else "توليد بالإبداع الاصطناعي")
+                        Text(if (aiLoading) stringResource(R.string.home_creating) else stringResource(R.string.home_generate_ai))
                     }
                     if (aiError.isNotEmpty()) {
                         Text(
@@ -1075,12 +1099,12 @@ private fun StudioWorkspace(
                                 modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text("النتيجة الإبداعية", fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.home_creative_result), fontWeight = FontWeight.Bold)
                                 Text(generatedText)
                             }
                         }
                     }
-                    Text("الأبعاد", style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.home_dimensions), style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("9:16", "16:9", "1:1", "21:9").forEach { option ->
                             AssistChip(
@@ -1089,7 +1113,7 @@ private fun StudioWorkspace(
                             )
                         }
                     }
-                    Text("مستوى GI", style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.home_gi_level), style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
                             "Fast" to "Fast",
@@ -1114,7 +1138,7 @@ private fun StudioWorkspace(
                                 generatedText,
                             )
                             statusMessage =
-                                if (saved) "تم حفظ المشروع محلياً." else "تعذر حفظ المشروع."
+                                if (saved) resources.getString(R.string.home_saved_locally) else resources.getString(R.string.home_save_failed)
                             if (saved) {
                                 title = ""
                                 prompt = ""
@@ -1123,7 +1147,7 @@ private fun StudioWorkspace(
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(if (editingId == null) "حفظ المشروع" else "تحديث المشروع")
+                        Text(if (editingId == null) stringResource(R.string.home_save_project) else stringResource(R.string.home_update_project))
                     }
                     if (statusMessage.isNotEmpty()) {
                         Text(statusMessage, style = MaterialTheme.typography.bodySmall)
@@ -1153,7 +1177,7 @@ private fun StudioWorkspace(
         }
         item {
             Text(
-                text = "المشاريع المحفوظة (${projects.size})",
+                text = stringResource(R.string.home_saved_projects_count, projects.size),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
@@ -1162,7 +1186,7 @@ private fun StudioWorkspace(
             item {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        "لا توجد مشاريع محفوظة بعد.",
+                        stringResource(R.string.home_no_saved_projects),
                         modifier = Modifier.padding(16.dp),
                     )
                 }
@@ -1175,7 +1199,7 @@ private fun StudioWorkspace(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(project.title, fontWeight = FontWeight.Bold)
-                        Text(project.category, style = MaterialTheme.typography.labelMedium)
+                        Text(studioSectionLabel(project.category), style = MaterialTheme.typography.labelMedium)
                         Text(project.prompt)
                         if (project.generatedContent.isNotBlank()) {
                             Text(
@@ -1197,10 +1221,10 @@ private fun StudioWorkspace(
                                 tier = project.tier
                                 category = project.category
                             }) {
-                                Text("فتح")
+                                Text(stringResource(R.string.home_open))
                             }
                             Button(onClick = { onDelete(project.id) }) {
-                                Text("حذف")
+                                Text(stringResource(R.string.home_delete))
                             }
                         }
                     }

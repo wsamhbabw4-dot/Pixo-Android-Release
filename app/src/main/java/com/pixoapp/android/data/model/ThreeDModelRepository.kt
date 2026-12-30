@@ -1,5 +1,7 @@
 package com.pixoapp.android.data.model
 
+import com.pixoapp.android.R
+
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
@@ -16,7 +18,7 @@ class ThreeDModelRepository(context: Context) {
     private val appContext = context.applicationContext
     private val modelsDirectory = File(appContext.filesDir, "pixo_3d_models").apply {
         if (!exists() && !mkdirs()) {
-            throw IOException("تعذر إنشاء مجلد النماذج ثلاثية الأبعاد.")
+            throw IOException(appContext.getString(R.string.model_dir_error))
         }
     }
 
@@ -28,7 +30,7 @@ class ThreeDModelRepository(context: Context) {
     fun importModel(uri: Uri): File {
         val displayName = queryDisplayName(appContext.contentResolver, uri)
         if (!displayName.endsWith(".glb", ignoreCase = true)) {
-            throw IllegalArgumentException("اختر ملف GLB ثنائيًا؛ ملفات glTF المنفصلة غير مدعومة.")
+            throw IllegalArgumentException(appContext.getString(R.string.glb_binary_required))
         }
         val safeName = displayName
             .substringBeforeLast('.')
@@ -47,18 +49,18 @@ class ThreeDModelRepository(context: Context) {
                         if (bytesRead == -1) break
                         totalBytes += bytesRead
                         if (totalBytes > MAX_MODEL_BYTES) {
-                            throw IOException("حجم ملف GLB يتجاوز 100 ميغابايت.")
+                            throw IOException(appContext.getString(R.string.glb_too_large))
                         }
                         output.write(buffer, 0, bytesRead)
                     }
                 }
-            } ?: throw IOException("تعذر فتح ملف GLB المحدد.")
+            } ?: throw IOException(appContext.getString(R.string.glb_open_failed))
             if (temporary.length() !in 1..MAX_MODEL_BYTES) {
-                throw IOException("حجم ملف GLB غير صالح أو يتجاوز 100 ميغابايت.")
+                throw IOException(appContext.getString(R.string.glb_invalid_size))
             }
             ensureValidGlb(temporary)
             if (!temporary.renameTo(destination)) {
-                throw IOException("تعذر حفظ النموذج ثلاثي الأبعاد.")
+                throw IOException(appContext.getString(R.string.model_save_failed))
             }
             return destination
         } finally {
@@ -70,7 +72,7 @@ class ThreeDModelRepository(context: Context) {
         if (file.parentFile?.canonicalFile != modelsDirectory.canonicalFile ||
             !file.isFile || file.extension != "glb" || file.length() !in 1..MAX_MODEL_BYTES
         ) {
-            throw IOException("ملف النموذج المُنشأ غير صالح.")
+            throw IOException(appContext.getString(R.string.generated_model_invalid))
         }
         ensureValidGlb(file)
         return file
@@ -88,7 +90,7 @@ class ThreeDModelRepository(context: Context) {
             version != GLB_VERSION ||
             declaredLength != file.length()
         ) {
-            throw IOException("الملف ليس نموذج GLB صالحًا بالإصدار 2.")
+            throw IOException(appContext.getString(R.string.glb_version_invalid))
         }
     }
 

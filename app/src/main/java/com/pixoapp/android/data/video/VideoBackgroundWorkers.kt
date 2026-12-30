@@ -1,5 +1,7 @@
 package com.pixoapp.android.data.video
 
+import com.pixoapp.android.R
+
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.net.Uri
@@ -42,7 +44,7 @@ class VeoGenerationWorker(
             )
         }
         val prompt = inputData.getString(KEY_PROMPT)
-            ?: return Result.failure(workDataOf(KEY_ERROR to "وصف الفيديو غير موجود."))
+            ?: return Result.failure(workDataOf(KEY_ERROR to applicationContext.getString(R.string.veo_worker_prompt_missing)))
         val aspectRatio = inputData.getString(KEY_ASPECT_RATIO) ?: "16:9"
         val resolution = inputData.getString(KEY_RESOLUTION) ?: "720p"
         val repository = VideoEditorRepository(applicationContext)
@@ -50,7 +52,7 @@ class VeoGenerationWorker(
         var generatedFile: java.io.File? = null
 
         return try {
-            setForeground(foregroundInfo("جارٍ بدء إنشاء فيديو Veo…", GENERATION_NOTIFICATION_ID))
+            setForeground(foregroundInfo(applicationContext.getString(R.string.veo_worker_start), GENERATION_NOTIFICATION_ID))
             generatedFile = generator.generate(
                 prompt = prompt,
                 aspectRatio = aspectRatio,
@@ -62,7 +64,7 @@ class VeoGenerationWorker(
                 existingOperationName = preferences.getString(operationKey, null),
                 onOperationCreated = { operationName ->
                     if (!preferences.edit().putString(operationKey, operationName).commit()) {
-                        throw IOException("تعذر حفظ عملية Veo لاستكمالها بالخلفية.")
+                        throw IOException(applicationContext.getString(R.string.veo_worker_save_operation))
                     }
                 },
             )
@@ -73,13 +75,13 @@ class VeoGenerationWorker(
             // Persist the library URI immediately so a retry after process death
             // does not create a duplicate video for an already-saved Veo result.
             if (!preferences.edit().putString(videoKey, videoUri.toString()).commit()) {
-                throw IOException("تعذر حفظ حالة فيديو Veo.")
+                throw IOException(applicationContext.getString(R.string.veo_worker_save_state))
             }
             val durationMs = withContext(Dispatchers.IO) { repository.durationMs(videoUri) }
             VideoExportNotifier.show(
                 applicationContext,
-                "اكتمل إنشاء الفيديو",
-                "تم حفظ فيديو Veo في مكتبة Pixo.",
+                applicationContext.getString(R.string.veo_notification_complete_title),
+                applicationContext.getString(R.string.veo_notification_complete_body),
             )
             Result.success(
                 workDataOf(
@@ -90,30 +92,30 @@ class VeoGenerationWorker(
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: IOException) {
-            val message = exception.message ?: "تعذر الاتصال بخدمة Veo."
+            val message = exception.message ?: applicationContext.getString(R.string.veo_worker_connection_failed)
             if (preferences.contains(operationKey)) {
-                setProgress(workDataOf(KEY_STATUS to "انقطع الاتصال؛ ستُستأنف العملية تلقائياً."))
+                setProgress(workDataOf(KEY_STATUS to applicationContext.getString(R.string.veo_worker_disconnected)))
                 VideoExportNotifier.show(
                     applicationContext,
-                    "سيُستأنف إنشاء الفيديو",
-                    "انقطع الاتصال مؤقتاً؛ ستُعاد المحاولة دون بدء توليد جديد.",
+                    applicationContext.getString(R.string.veo_notification_resume_title),
+                    applicationContext.getString(R.string.veo_notification_resume_body),
                 )
                 return Result.retry()
             }
             if (runAttemptCount < MAX_RETRIES) {
-                setProgress(workDataOf(KEY_STATUS to "سيُعاد الاتصال بخدمة Veo تلقائياً."))
+                setProgress(workDataOf(KEY_STATUS to applicationContext.getString(R.string.veo_worker_reconnect)))
                 VideoExportNotifier.show(
                     applicationContext,
-                    "سيُستأنف إنشاء الفيديو",
-                    "تعذر الاتصال مؤقتاً؛ ستُعاد المحاولة.",
+                    applicationContext.getString(R.string.veo_notification_resume_title),
+                    applicationContext.getString(R.string.veo_notification_retry_body),
                 )
                 return Result.retry()
             }
-            VideoExportNotifier.show(applicationContext, "فشل إنشاء الفيديو", message)
+            VideoExportNotifier.show(applicationContext, applicationContext.getString(R.string.veo_notification_failed_title), message)
             Result.failure(workDataOf(KEY_ERROR to message.take(MAX_ERROR_LENGTH)))
         } catch (exception: Exception) {
-            val message = exception.message ?: "تعذر إنشاء الفيديو."
-            VideoExportNotifier.show(applicationContext, "فشل إنشاء الفيديو", message)
+            val message = exception.message ?: applicationContext.getString(R.string.video_generation_failed)
+            VideoExportNotifier.show(applicationContext, applicationContext.getString(R.string.veo_notification_failed_title), message)
             Result.failure(workDataOf(KEY_ERROR to message.take(MAX_ERROR_LENGTH)))
         } finally {
             generatedFile?.delete()
@@ -123,7 +125,7 @@ class VeoGenerationWorker(
     private fun foregroundInfo(message: String, notificationId: Int): ForegroundInfo {
         val notification = VideoExportNotifier.ongoingNotification(
             applicationContext,
-            "إنشاء فيديو Veo",
+            applicationContext.getString(R.string.veo_notification_channel),
             message,
         )
         return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
@@ -168,11 +170,11 @@ class VideoExportWorker(
         }
         val source = inputData.getString(KEY_SOURCE)
             ?.let { Uri.parse(it) }
-            ?: return Result.failure(workDataOf(KEY_ERROR to "لم يتم تحديد فيديو للتصدير."))
+            ?: return Result.failure(workDataOf(KEY_ERROR to applicationContext.getString(R.string.export_worker_file_missing)))
         val music = inputData.getString(KEY_MUSIC)?.let { Uri.parse(it) }
         return try {
-            setForeground(foregroundInfo("جارٍ قص الفيديو وتصديره…"))
-            setProgress(workDataOf(KEY_STATUS to "يجري تصدير الفيديو في الخلفية…"))
+            setForeground(foregroundInfo(applicationContext.getString(R.string.export_worker_start)))
+            setProgress(workDataOf(KEY_STATUS to applicationContext.getString(R.string.export_worker_status)))
             val repository = VideoEditorRepository(applicationContext)
             val renderer = LayeredVideoRenderer(applicationContext, repository)
             val result = renderer.render(
@@ -185,32 +187,32 @@ class VideoExportWorker(
                 aspectRatio = inputData.getString(KEY_ASPECT_RATIO) ?: "9:16",
             )
             if (!preferences.edit().putString(resultKey, result.toString()).commit()) {
-                throw IOException("تعذر حفظ حالة التصدير.")
+                throw IOException(applicationContext.getString(R.string.export_worker_save_state))
             }
             VideoExportNotifier.show(
                 applicationContext,
-                "تم تصدير الفيديو",
-                "حُفظ الفيديو في المعرض بصيغة MP4.",
+                applicationContext.getString(R.string.export_notification_done_title),
+                applicationContext.getString(R.string.export_notification_done_body),
             )
             Result.success(workDataOf(KEY_EXPORTED_URI to result.toString()))
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: IOException) {
-            val message = exception.message ?: "انقطع الاتصال أثناء تصدير الفيديو."
+            val message = exception.message ?: applicationContext.getString(R.string.export_worker_disconnected)
             if (runAttemptCount < MAX_RETRIES) {
-                setProgress(workDataOf(KEY_STATUS to "انقطع الاتصال؛ ستُعاد محاولة التصدير."))
+                setProgress(workDataOf(KEY_STATUS to applicationContext.getString(R.string.export_worker_retry)))
                 VideoExportNotifier.show(
                     applicationContext,
-                    "سيُستأنف تصدير الفيديو",
-                    "حدث انقطاع مؤقت؛ ستُعاد محاولة التصدير.",
+                    applicationContext.getString(R.string.export_notification_resume_title),
+                    applicationContext.getString(R.string.export_notification_resume_body),
                 )
                 return Result.retry()
             }
-            VideoExportNotifier.show(applicationContext, "تعذر تصدير الفيديو", message)
+            VideoExportNotifier.show(applicationContext, applicationContext.getString(R.string.export_notification_failed_title), message)
             Result.failure(workDataOf(KEY_ERROR to message.take(MAX_ERROR_LENGTH)))
         } catch (exception: Exception) {
-            val message = exception.message ?: "تعذر تصدير الفيديو."
-            VideoExportNotifier.show(applicationContext, "تعذر تصدير الفيديو", message)
+            val message = exception.message ?: applicationContext.getString(R.string.export_worker_disconnected)
+            VideoExportNotifier.show(applicationContext, applicationContext.getString(R.string.export_notification_failed_title), message)
             Result.failure(workDataOf(KEY_ERROR to message.take(MAX_ERROR_LENGTH)))
         }
     }
@@ -218,7 +220,7 @@ class VideoExportWorker(
     private fun foregroundInfo(message: String): ForegroundInfo {
         val notification = VideoExportNotifier.ongoingNotification(
             applicationContext,
-            "تصدير الفيديو",
+            applicationContext.getString(R.string.export_notification_channel),
             message,
         )
         return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {

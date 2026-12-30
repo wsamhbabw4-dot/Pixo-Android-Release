@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.pixoapp.android.data.NetworkStatus
+import com.pixoapp.android.R
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -14,13 +15,34 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-enum class ModelKind(val label: String, private val promptPrefix: String) {
-    PLACE("مكان", "أنشئ مجسماً ثلاثي الأبعاد لمشهد مكان مصغر، بتفاصيل واضحة وملائم للعرض في لعبة أو فيلم."),
-    OBJECT("شيء", "أنشئ مجسماً ثلاثي الأبعاد واضحاً ومفصلاً للعنصر التالي."),
-    SPIRIT("روح خيالية", "أنشئ شخصية خيالية شفافة/طيفية بأسلوب فني آمن، دون ادعاء أنها كائن حقيقي."),
+enum class ModelKind(
+    val labelRes: Int,
+    private val arabicPromptPrefix: String,
+    private val englishPromptPrefix: String,
+) {
+    PLACE(
+        R.string.model_kind_place,
+        "أنشئ مجسماً ثلاثي الأبعاد لمشهد مكان مصغر، بتفاصيل واضحة وملائم للعرض في لعبة أو فيلم.",
+        "Create a detailed miniature 3D environment suitable for display in a game or film.",
+    ),
+    OBJECT(
+        R.string.model_kind_object,
+        "أنشئ مجسماً ثلاثي الأبعاد واضحاً ومفصلاً للعنصر التالي.",
+        "Create a clear, detailed 3D model of the following object.",
+    ),
+    SPIRIT(
+        R.string.model_kind_spirit,
+        "أنشئ شخصية خيالية شفافة/طيفية بأسلوب فني آمن، دون ادعاء أنها كائن حقيقي.",
+        "Create a fictional translucent or spectral character in a safe artistic style, without presenting it as real.",
+    ),
     ;
 
-    fun prompt(description: String): String = "$promptPrefix الوصف: ${description.trim()}"
+    fun prompt(description: String, languageTag: String): String {
+        val english = languageTag.startsWith("en")
+        val prefix = if (english) englishPromptPrefix else arabicPromptPrefix
+        val label = if (english) "Description:" else "الوصف:"
+        return "$prefix $label ${description.trim()}"
+    }
 }
 
 class MeshyRepository(context: Context) {
@@ -47,17 +69,18 @@ class MeshyRepository(context: Context) {
         onStatus: (String) -> Unit,
     ): File = withContext(Dispatchers.IO) {
         if (!NetworkStatus.isConnected(appContext)) {
-            throw IOException("إنشاء نماذج Meshy يحتاج اتصالاً بالإنترنت.")
+            throw IOException(appContext.getString(R.string.meshy_offline))
         }
         val apiKey = loadApiKey()
-        if (apiKey.isBlank()) throw IllegalArgumentException("أدخل مفتاح Meshy API واحفظه أولاً.")
-        if (description.isBlank()) throw IllegalArgumentException("اكتب وصف النموذج ثلاثي الأبعاد.")
-        val prompt = kind.prompt(description)
+        if (apiKey.isBlank()) throw IllegalArgumentException(appContext.getString(R.string.meshy_key_required))
+        if (description.isBlank()) throw IllegalArgumentException(appContext.getString(R.string.meshy_description_required))
+        val languageTag = appContext.resources.configuration.locale?.language ?: "ar"
+        val prompt = kind.prompt(description, languageTag)
         if (prompt.length > MAX_PROMPT_LENGTH) {
-            throw IllegalArgumentException("اختصر الوصف إلى $MAX_PROMPT_LENGTH حرفاً أو أقل.")
+            throw IllegalArgumentException(appContext.getString(R.string.meshy_description_too_long, MAX_PROMPT_LENGTH))
         }
 
-        onStatus("جارٍ إرسال الوصف إلى Meshy…")
+        onStatus(appContext.getString(R.string.meshy_sending))
         val taskResponse = request(
             url = "$API_ROOT/text-to-3d",
             method = "POST",
@@ -72,7 +95,7 @@ class MeshyRepository(context: Context) {
         )
         val taskId = JSONObject(taskResponse).optString("result")
         if (!TASK_ID_PATTERN.matches(taskId)) {
-            throw IOException("لم يُرجع Meshy معرّف مهمة صالحاً.")
+            throw IOException(appContext.getString(R.string.meshy_task_id_invalid))
         }
 
         repeat(MAX_POLL_ATTEMPTS) {
@@ -84,20 +107,20 @@ class MeshyRepository(context: Context) {
             when (status) {
                 "SUCCEEDED" -> {
                     val modelUrl = task.optJSONObject("model_urls")?.optString("glb").orEmpty()
-                    if (modelUrl.isBlank()) throw IOException("اكتمل إنشاء النموذج لكن رابط GLB غير موجود.")
-                    onStatus("اكتمل النموذج؛ جارٍ تنزيله…")
+                    if (modelUrl.isBlank()) throw IOException(appContext.getString(R.string.meshy_model_url_missing))
+                    onStatus(appContext.getString(R.string.meshy_download_start))
                     return@withContext downloadModel(modelUrl)
                 }
                 "FAILED", "EXPIRED" -> {
                     val details = task.optString("task_error")
                     throw IOException(
-                        details.ifBlank { "تعذر على Meshy إنشاء النموذج ($status)." },
+                        details.ifBlank { appContext.getString(R.string.meshy_model_failed, status) },
                     )
                 }
-                else -> onStatus("جارٍ إنشاء النموذج ثلاثي الأبعاد…")
+                else -> onStatus(appContext.getString(R.string.meshy_generating))
             }
         }
-        throw IOException("استغرق Meshy وقتاً أطول من المتوقع؛ تحقق من المهمة وحاول مجدداً.")
+        throw IOException(appContext.getString(R.string.meshy_timeout))
     }
 
     private fun request(url: String, method: String, apiKey: String, body: String?): String {
@@ -123,11 +146,11 @@ class MeshyRepository(context: Context) {
             if (code in 200..299) {
                 val contentType = connection.contentType?.substringBefore(';')?.trim()?.lowercase()
                 if (contentType != "application/json") {
-                    throw IOException("أعاد Meshy نوع استجابة غير متوقع.")
+                    throw IOException(appContext.getString(R.string.meshy_response_type))
                 }
             }
             if (code !in 200..299) {
-                throw IOException("رفض Meshy الطلب ($code): ${response.take(MAX_ERROR_CHARS)}")
+                throw IOException(appContext.getString(R.string.meshy_request_failed, code, response.take(MAX_ERROR_CHARS)))
             }
             return response
         } finally {
@@ -141,12 +164,12 @@ class MeshyRepository(context: Context) {
         var totalBytes = 0
         while (true) {
             val remaining = maxBytes + 1 - totalBytes
-            if (remaining <= 0) throw IOException("استجابة Meshy أكبر من الحد المسموح.")
+            if (remaining <= 0) throw IOException(appContext.getString(R.string.meshy_response_too_large))
             val bytesRead = read(buffer, 0, minOf(buffer.size, remaining))
             if (bytesRead == -1) break
             output.write(buffer, 0, bytesRead)
             totalBytes += bytesRead
-            if (totalBytes > maxBytes) throw IOException("استجابة Meshy أكبر من الحد المسموح.")
+            if (totalBytes > maxBytes) throw IOException(appContext.getString(R.string.meshy_response_too_large))
         }
         return output.toByteArray().toString(Charsets.UTF_8)
     }
@@ -155,17 +178,17 @@ class MeshyRepository(context: Context) {
         val connection = openModelConnection(modelUrl)
         val destination = File(
             File(appContext.filesDir, "pixo_3d_models").apply {
-                if (!exists() && !mkdirs()) throw IOException("تعذر إنشاء مجلد النماذج.")
+                if (!exists() && !mkdirs()) throw IOException(appContext.getString(R.string.meshy_models_dir_error))
             },
             "meshy-${System.currentTimeMillis()}.glb",
         )
         val temporary = File(destination.parentFile, "${destination.name}.tmp")
         try {
             val code = connection.responseCode
-            if (code !in 200..299) throw IOException("تعذر تنزيل النموذج (HTTP $code).")
+            if (code !in 200..299) throw IOException(appContext.getString(R.string.meshy_download_failed, code))
             val contentLength = connection.contentLength
             if (contentLength > ThreeDModelRepository.MAX_MODEL_BYTES) {
-                throw IOException("حجم النموذج أكبر من حد 100 ميغابايت.")
+                throw IOException(appContext.getString(R.string.meshy_model_too_large))
             }
             connection.inputStream.use { input ->
                 temporary.outputStream().use { output ->
@@ -176,7 +199,7 @@ class MeshyRepository(context: Context) {
                         if (read < 0) break
                         total += read
                         if (total > ThreeDModelRepository.MAX_MODEL_BYTES) {
-                            throw IOException("حجم النموذج أكبر من حد 100 ميغابايت.")
+                            throw IOException(appContext.getString(R.string.meshy_model_too_large))
                         }
                         output.write(buffer, 0, read)
                     }
@@ -184,7 +207,7 @@ class MeshyRepository(context: Context) {
             }
             ThreeDModelRepository(appContext).ensureValidGlb(temporary)
             if (temporary.length() == 0L || !temporary.renameTo(destination)) {
-                throw IOException("تعذر حفظ ملف النموذج المُنزّل.")
+                throw IOException(appContext.getString(R.string.meshy_model_save_failed))
             }
             return destination
         } finally {
@@ -206,25 +229,25 @@ class MeshyRepository(context: Context) {
                 val location = connection.getHeaderField("Location")
                 connection.disconnect()
                 if (location.isNullOrBlank()) {
-                    throw IOException("تعذر اتباع رابط تنزيل النموذج.")
+                    throw IOException(appContext.getString(R.string.meshy_redirect_missing))
                 }
                 url = try {
                     parseSafeModelUrl(URL(url, location).toExternalForm())
                 } catch (error: Exception) {
-                    throw IOException("رابط تحويل تنزيل النموذج غير آمن.", error)
+                    throw IOException(appContext.getString(R.string.meshy_redirect_unsafe), error)
                 }
             } else {
                 return connection
             }
         }
-        throw IOException("تجاوز رابط النموذج عدد التحويلات المسموح.")
+        throw IOException(appContext.getString(R.string.meshy_redirect_limit))
     }
 
     private fun parseSafeModelUrl(value: String): URL {
         val uri = try {
             java.net.URI(value)
         } catch (error: Exception) {
-            throw IOException("رابط تنزيل النموذج غير صالح.", error)
+            throw IOException(appContext.getString(R.string.meshy_url_invalid), error)
         }
         if (
             !uri.scheme.equals("https", ignoreCase = true) ||
@@ -233,12 +256,12 @@ class MeshyRepository(context: Context) {
             uri.fragment != null ||
             (uri.port != -1 && uri.port != 443)
         ) {
-            throw IOException("رابط تنزيل النموذج غير آمن.")
+            throw IOException(appContext.getString(R.string.meshy_redirect_unsafe))
         }
         return try {
             uri.toURL()
         } catch (error: Exception) {
-            throw IOException("رابط تنزيل النموذج غير صالح.", error)
+            throw IOException(appContext.getString(R.string.meshy_url_invalid), error)
         }
     }
 

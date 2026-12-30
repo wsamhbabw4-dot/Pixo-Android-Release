@@ -7,6 +7,7 @@ import android.opengl.Matrix
 import android.view.Choreographer
 import android.view.TextureView
 import com.google.android.filament.utils.ModelViewer
+import com.pixoapp.android.R
 import java.io.File
 import java.io.FileInputStream
 import java.nio.channels.FileChannel
@@ -59,15 +60,15 @@ class FilamentModelTextureView(
     suspend fun captureTurntableFrames(directory: File, frameCount: Int = 48): List<File> =
         withContext(Dispatchers.Main.immediate) {
             val viewer = modelViewer ?: throw IllegalStateException(
-                loadingError ?: "عارض النموذج ثلاثي الأبعاد غير جاهز.",
+                loadingError ?: context.getString(R.string.filament_viewer_unavailable),
             )
             val asset = viewer.asset
-                ?: throw IllegalStateException("لم يتم تحميل مجسم GLB.")
+                ?: throw IllegalStateException(context.getString(R.string.filament_model_not_loaded))
             if (width <= 0 || height <= 0) {
-                throw IllegalStateException("أبعاد معاينة النموذج غير صالحة.")
+                throw IllegalStateException(context.getString(R.string.filament_preview_dimensions_invalid))
             }
             if (!directory.exists() && !directory.mkdirs()) {
-                throw IllegalStateException("تعذر إنشاء مجلد إطارات الفيديو.")
+                throw IllegalStateException(context.getString(R.string.filament_frames_dir_failed))
             }
 
             val transforms = viewer.engine.transformManager
@@ -83,13 +84,13 @@ class FilamentModelTextureView(
                     transforms.setTransform(instance, transformed)
                     awaitRenderFrame()
                     val bitmap = getBitmap() ?: throw IllegalStateException(
-                        "تعذر التقاط إطار من معاينة النموذج.",
+                        context.getString(R.string.filament_capture_frame_failed),
                     )
                     val file = File(directory, "frame-${index.toString().padStart(3, '0')}.png")
                     withContext(Dispatchers.IO) {
                         file.outputStream().use { output ->
                             if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
-                                throw IllegalStateException("تعذر حفظ إطار الفيديو.")
+                                throw IllegalStateException(context.getString(R.string.filament_save_frame_failed))
                             }
                         }
                     }
@@ -109,7 +110,7 @@ class FilamentModelTextureView(
                 context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
             val requiredGlEsVersion = 0x00030000
             if (activityManager.deviceConfigurationInfo.reqGlEsVersion < requiredGlEsVersion) {
-                throw IllegalStateException("معاينة 3D تحتاج جهازًا يدعم OpenGL ES 3.0.")
+                throw IllegalStateException(context.getString(R.string.filament_gl_required))
             }
             modelViewer = ModelViewer(this).also { viewer ->
                 setOnTouchListener(viewer)
@@ -122,13 +123,13 @@ class FilamentModelTextureView(
                     viewer.loadModelGlb(buffer)
                 }
                 if (viewer.asset == null) {
-                    throw IllegalArgumentException("تعذر قراءة مجسم GLB.")
+                    throw IllegalArgumentException(context.getString(R.string.filament_glb_read_failed))
                 }
                 viewer.transformToUnitCube()
             }
             loadingError = null
         } catch (exception: Exception) {
-            loadingError = exception.message ?: "تعذر فتح النموذج ثلاثي الأبعاد."
+            loadingError = exception.message ?: context.getString(R.string.filament_model_open_failed)
             onLoadError?.invoke(loadingError.orEmpty())
         }
     }
