@@ -15,6 +15,8 @@ import org.json.JSONObject
  *
  * The archive contains project JSON only. It deliberately excludes credentials,
  * provider API keys, app-private media, and other application data.
+ *
+ * The caller owns the input/output streams and is responsible for closing them.
  */
 class PixoProjectBackupManager(context: Context) {
     private val repository = PixoProjectRepository(context)
@@ -28,9 +30,9 @@ class PixoProjectBackupManager(context: Context) {
             .put("projects", JSONArray().apply {
                 projects.forEach { put(it.toBackupJson()) }
             })
-        output.bufferedWriter(Charsets.UTF_8).use { writer ->
-            writer.write(archive.toString())
-            writer.flush()
+        output.bufferedWriter(Charsets.UTF_8).apply {
+            write(archive.toString())
+            flush()
         }
         return projects.size
     }
@@ -40,21 +42,19 @@ class PixoProjectBackupManager(context: Context) {
      * The entire archive is validated before the first project is written.
      */
     fun importProjects(input: InputStream): ImportResult {
-        val bytes = input.use { stream ->
-            val output = java.io.ByteArrayOutputStream()
-            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-            var total = 0
-            while (true) {
-                val count = stream.read(buffer)
-                if (count < 0) break
-                total += count
-                if (total > MAX_BACKUP_BYTES) {
-                    throw IOException("ملف النسخة الاحتياطية أكبر من الحد المسموح.")
-                }
-                output.write(buffer, 0, count)
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        var total = 0
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            if (total > MAX_BACKUP_BYTES) {
+                throw IOException("ملف النسخة الاحتياطية أكبر من الحد المسموح.")
             }
-            output.toByteArray()
+            output.write(buffer, 0, count)
         }
+        val bytes = output.toByteArray()
 
         val archive = try {
             JSONObject(bytes.toString(Charsets.UTF_8))
@@ -97,6 +97,7 @@ class PixoProjectBackupManager(context: Context) {
                     tier = project.tier,
                     category = project.category,
                     generatedContent = project.generatedContent,
+                    updatedAt = project.updatedAt,
                 )
                 imported++
             }
