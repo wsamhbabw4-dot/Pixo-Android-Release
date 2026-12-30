@@ -1,5 +1,8 @@
 package com.pixoapp.android.ui.screens
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +21,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.material3.Button
+import com.pixoapp.android.data.backup.PixoProjectBackupManager
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +43,39 @@ fun SettingsScreen() {
     val context = LocalContext.current
     val selectedMode = PixoThemePreferences.mode
     val selectedAccent = PixoThemePreferences.accentIndex
+    val backupManager = remember(context) { PixoProjectBackupManager(context) }
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use(backupManager::exportProjects)
+                    ?: error("تعذر إنشاء ملف النسخة الاحتياطية.")
+            }.onSuccess { count ->
+                Toast.makeText(context, "تم تصدير " + count + " مشروعاً.", Toast.LENGTH_LONG).show()
+            }.onFailure { error ->
+                Toast.makeText(context, error.message ?: "تعذر تصدير المشاريع.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.use(backupManager::importProjects)
+                    ?: error("تعذر فتح ملف النسخة الاحتياطية.")
+            }.onSuccess { importResult ->
+                Toast.makeText(
+                    context,
+                    "استُعيد " + importResult.imported + " مشروعاً، وتُخطّي " + importResult.skippedExisting + " مشروعاً موجوداً.",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }.onFailure { error ->
+                Toast.makeText(context, error.message ?: "تعذرت استعادة المشاريع.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -47,6 +86,26 @@ fun SettingsScreen() {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("نسخ المشاريع واستعادتها", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "احفظ بيانات المشاريع في ملف JSON على جهازك أو استعدها منه. لا تتضمن النسخة مفاتيح API أو بيانات الدخول أو ملفات الوسائط.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Button(
+                    onClick = { exportLauncher.launch("Pixo-projects-backup.json") },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("تصدير نسخة احتياطية") }
+                Button(
+                    onClick = { importLauncher.launch(arrayOf("application/json", "text/json")) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("استعادة من نسخة احتياطية") }
+            }
+        }
         PixoSecurityAndHealthPanel()
         Card(
             modifier = Modifier.fillMaxWidth(),
