@@ -131,7 +131,7 @@ class PixoProjectBackupManagerTest {
             .put("format", "pixo-project-backup")
             .put("version", 1)
             .put("createdAt", System.currentTimeMillis())
-            .put("projects", JSONArray().apply { projects.forEach(::put) })
+            .put("projects", JSONArray().apply { projects.forEach { put(it) } })
             .toString()
             .toByteArray(Charsets.UTF_8)
 }
