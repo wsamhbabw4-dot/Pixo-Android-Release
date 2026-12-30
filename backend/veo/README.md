@@ -32,69 +32,73 @@ Each diagnostic request uses a limited-use App Check token and the authenticated
 
 ## Deploy the backend
 
-Use a billing-enabled Google Cloud project. Enable Cloud Run, Cloud Build,
-Artifact Registry, Secret Manager, and the Generative Language API. Restrict the
-Gemini API key to the Generative Language API and configure provider quotas and
-billing alerts.
+Before deployment, the project owner must create the Firebase project, register
+the Android app as `com.pixoapp.android`, enable Anonymous Authentication,
+enable App Check with Play Integrity, and create the Firestore (default)
+database in the chosen region. Firestore location is difficult to change later.
+The deployment script deliberately does not create that database or choose its
+location.
+
+Authenticate both CLIs with an account that has access to the same project:
 
 ```sh
-export GCP_PROJECT_ID="replace-with-your-gcp-project-id"
-export GCP_REGION="replace-with-your-region"
-export FIREBASE_APP_ID="replace-with-your-firebase-app-id"
-export FIREBASE_PROJECT_ID="$GCP_PROJECT_ID"
-
-gcloud config set project "$GCP_PROJECT_ID"
-# Authenticate the Firebase CLI before deploying the deny-by-default rules.
-(cd backend/veo && npx --yes firebase-tools@16.0.1 deploy --only firestore:rules \
-  --project "$GCP_PROJECT_ID" --config firebase.json)
-gcloud secrets create pixo-gemini-api-key
-read -rs -p 'Gemini API key: ' GEMINI_API_KEY
-printf '\n'
-printf '%s' "$GEMINI_API_KEY" | gcloud secrets versions add pixo-gemini-api-key \
-  --data-file=-
-unset GEMINI_API_KEY
-gcloud iam service-accounts create pixo-veo-runtime
-gcloud secrets add-iam-policy-binding pixo-gemini-api-key \
-  --member="serviceAccount:pixo-veo-runtime@${GCP_PROJECT_ID}.iam.gserviceaccount.com" \
-  --role=roles/secretmanager.secretAccessor
-gcloud projects add-iam-policy-binding "$GCP_PROJECT_ID" \
-  --member="serviceAccount:pixo-veo-runtime@${GCP_PROJECT_ID}.iam.gserviceaccount.com" \
-  --role=roles/datastore.user
-gcloud projects add-iam-policy-binding "$GCP_PROJECT_ID" \
-  --member="serviceAccount:pixo-veo-runtime@${GCP_PROJECT_ID}.iam.gserviceaccount.com" \
-  --role=roles/firebaseappcheck.tokenVerifier
-gcloud projects add-iam-policy-binding "$GCP_PROJECT_ID" \
-  --member="serviceAccount:pixo-veo-runtime@${GCP_PROJECT_ID}.iam.gserviceaccount.com" \
-  --role=roles/firebaseauth.viewer
-gcloud firestore fields ttls update expiresAt \
-  --collection-group=veo_rate_limits \
-  --database="(default)" \
-  --enable-ttl
-gcloud run deploy pixo-veo \
-  --source backend/veo \
-  --region "$GCP_REGION" \
-  --allow-unauthenticated \
-  --service-account="pixo-veo-runtime@${GCP_PROJECT_ID}.iam.gserviceaccount.com" \
-  --set-secrets GEMINI_API_KEY=pixo-gemini-api-key:latest \
-  --set-env-vars "FIREBASE_APP_ID=${FIREBASE_APP_ID},FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID}" \
-  --min 0 \
-  --max 3 \
-  --concurrency 20 \
-  --timeout 3600
+gcloud auth login
+npx --yes firebase-tools@16.0.1 login
 ```
 
-Cloud Run must be public at the transport layer because mobile clients cannot use
-Google Cloud IAM credentials. The service itself verifies Firebase App Check on
-every generation, status, and download request. Generation and download requests
-use limited-use App Check tokens; the backend consumes these tokens and rejects
-replays. Firebase documents this replay-protection capability as a beta feature,
-so validate availability and latency in the target Firebase project before rollout. Status polling uses standard App Check tokens to avoid minting a fresh
-attestation for every poll. The runtime service account therefore needs the
-`roles/firebaseappcheck.tokenVerifier` role. The configured Cloud Run concurrency
-and instance maximum bound service-level parallelism but do not replace per-user
-concurrency limits or managed DDoS protection. Keep the Gemini API key restricted,
-monitor Cloud Run and Gemini quotas, and configure billing alerts; App Check is
-app attestation, not user authentication.
+Set the project values:
+
+```sh
+export GCP_PROJECT_ID="your-firebase-project-id"
+export FIREBASE_PROJECT_ID="$GCP_PROJECT_ID"
+export GCP_REGION="your-cloud-run-region"
+export FIREBASE_APP_ID="your-firebase-android-app-id"
+```
+
+Run the script first in its default **read-only preflight** mode:
+
+```sh
+bash backend/veo/deploy.sh
+```
+
+It checks Google Cloud authentication, Firebase CLI project access, billing,
+required APIs, Firestore availability where the API is enabled, and Secret
+Manager state. It does not change Google Cloud or Firebase resources and does
+not change the operator's global gcloud project configuration.
+
+Only after reviewing the displayed project and intended public ingress, apply
+the changes with an explicit project confirmation:
+
+```sh
+bash backend/veo/deploy.sh --apply --allow-public-ingress
+```
+
+The apply mode enables missing APIs, deploys deny-by-default Firestore rules,
+creates the Gemini Secret Manager container if needed, provisions the runtime
+service account and required IAM bindings, enables the rate-limit TTL, and
+deploys Cloud Run. The script requires the operator to type the exact project
+ID before making changes. Cloud Run public transport is an explicit opt-in
+because mobile clients do not hold Google Cloud IAM credentials; all protected
+API routes enforce Firebase Authentication and App Check. The simple
+`/healthz` endpoint is public and returns only service health.
+
+An existing enabled Gemini secret version is preserved on ordinary reruns.
+To deliberately rotate the Gemini key, provide the new key securely (or allow
+the script to prompt without echo) and use:
+
+```sh
+bash backend/veo/deploy.sh --apply --allow-public-ingress --rotate-gemini-key
+```
+
+The script does not create a Firebase project or Firestore database, select the
+database location, configure Play Integrity in the Firebase Console, set billing
+budgets/provider quotas, configure GitHub secrets/environments, or publish to
+Google Play. Those remain separate owner-controlled tasks. Never put the Gemini
+key in Git, APK build variables, or chat; it belongs only in Secret Manager.
+
+Cloud Run is public at the transport layer because mobile clients cannot use
+Google Cloud IAM credentials. The service itself verifies Firebase App Check and
+Firebase Authentication ID tokens on protected routes.
 
 ## Production security requirements
 
@@ -158,15 +162,16 @@ direct Gemini API call.
 
 ## Signed Play release
 
-For the manual `Build signed Pixo Play bundle` workflow, add these GitHub
-repository secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
-`ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. Add the four non-secret Firebase
-and backend values above as repository variables named
-`PIXO_VEO_BACKEND_URL`, `PIXO_FIREBASE_APP_ID`,
-`PIXO_FIREBASE_API_KEY`, and `PIXO_FIREBASE_PROJECT_ID`. Keep the keystore
-and its passwords out of the repository and chat. The workflow produces a signed
-Android App Bundle; Google Play App Signing and store listing/review still need
-to be completed in Play Console.
+For the `Build signed Pixo Play bundle` workflow, create a GitHub Actions
+environment named `production` and add the signing values as environment secrets:
+`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
+and `ANDROID_KEY_PASSWORD`. Add the non-secret values as environment variables:
+`PIXO_VEO_BACKEND_URL`, `PIXO_FIREBASE_APP_ID`, `PIXO_FIREBASE_API_KEY`, and
+`PIXO_FIREBASE_PROJECT_ID`. The workflow explicitly targets this environment and
+fails closed when any required value is missing. Keep the keystore and its
+passwords out of the repository and chat. The workflow produces a signed Android
+App Bundle; Google Play App Signing and store listing/review still need to be
+completed in Play Console.
 
 ## Background processing
 

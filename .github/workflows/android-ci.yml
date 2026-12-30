@@ -54,6 +54,9 @@ jobs:
         working-directory: backend/veo
         run: node --check server.js
 
+      - name: Check guarded deployment script syntax
+        run: bash -n backend/veo/deploy.sh
+
       - name: Test Veo backend security gates
         working-directory: backend/veo
         run: npm test
