@@ -30,6 +30,14 @@ Each diagnostic request uses a limited-use App Check token and the authenticated
    Verifier role (`roles/firebaseappcheck.tokenVerifier`) so the Admin SDK can
    consume limited-use tokens for replay protection.
 
+For local development, debug builds use Firebase App Check's **debug provider**;
+release builds use **Play Integrity**. Run the debug build once and find the
+debug token in Android Logcat. Register that token under Firebase Console →
+App Check → your Android app → Manage debug tokens. Keep the token private:
+never commit it, include it in an APK, or send it in chat. A debug token is only
+for explicitly allow-listed development devices. Play Integrity still needs the
+correct Android app registration and Play signing certificate for production.
+
 ## Deploy the backend
 
 Use a billing-enabled Google Cloud project. Enable Cloud Run, Cloud Build,
