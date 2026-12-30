@@ -30,10 +30,12 @@ class PixoProjectBackupManager(context: Context) {
             .put("projects", JSONArray().apply {
                 projects.forEach { put(it.toBackupJson()) }
             })
-        output.bufferedWriter(Charsets.UTF_8).apply {
-            write(archive.toString())
-            flush()
+        val bytes = archive.toString().toByteArray(Charsets.UTF_8)
+        if (bytes.size > MAX_BACKUP_BYTES) {
+            throw IOException("حجم النسخة الاحتياطية يتجاوز الحد المسموح.")
         }
+        output.write(bytes)
+        output.flush()
         return projects.size
     }
 
