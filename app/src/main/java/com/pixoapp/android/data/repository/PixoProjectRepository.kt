@@ -31,6 +31,7 @@ class PixoProjectRepository(context: Context) {
         tier: String,
         category: String,
         generatedContent: String,
+        updatedAt: Long? = null,
     ): PixoProject {
         val projectId = id?.takeIf { it.isNotBlank() }?.also(::requireValidProjectId)
             ?: java.util.UUID.randomUUID().toString()
@@ -42,7 +43,7 @@ class PixoProjectRepository(context: Context) {
             tier = tier,
             category = category,
             generatedContent = generatedContent,
-            updatedAt = System.currentTimeMillis(),
+            updatedAt = updatedAt ?: System.currentTimeMillis(),
         )
         val json = JSONObject()
             .put("id", project.id)
