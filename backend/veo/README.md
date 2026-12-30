@@ -32,36 +32,73 @@ Each diagnostic request uses a limited-use App Check token and the authenticated
 
 ## Deploy the backend
 
-Use a billing-enabled Google Cloud project. First create the Firebase project,
-register `com.pixoapp.android`, enable Anonymous Authentication, and create the
-(default) Firestore database in the chosen region. Database location is difficult
-to change later, so this is intentionally a console decision.
+Before deployment, the project owner must create the Firebase project, register
+the Android app as `com.pixoapp.android`, enable Anonymous Authentication,
+enable App Check with Play Integrity, and create the Firestore (default)
+database in the chosen region. Firestore location is difficult to change later.
+The deployment script deliberately does not create that database or choose its
+location.
 
-The repository includes a guarded deployment script. From the repository root,
-authenticate with both Google Cloud and Firebase CLI (`gcloud auth login` and
-`npx firebase-tools login`), then run:
+Authenticate both CLIs with an account that has access to the same project:
 
 ```sh
-export GCP_PROJECT_ID="your-project-id"
+gcloud auth login
+npx --yes firebase-tools@16.0.1 login
+```
+
+Set the project values:
+
+```sh
+export GCP_PROJECT_ID="your-firebase-project-id"
 export FIREBASE_PROJECT_ID="$GCP_PROJECT_ID"
-export GCP_REGION="your-region"
+export GCP_REGION="your-cloud-run-region"
 export FIREBASE_APP_ID="your-firebase-android-app-id"
-# Optional: export GEMINI_API_KEY; otherwise the script prompts without echoing.
+```
+
+Run the script first in its default **read-only preflight** mode:
+
+```sh
 bash backend/veo/deploy.sh
 ```
 
-The script checks project billing and the existing Firestore database before
-provisioning. It enables required APIs, deploys deny-by-default Firestore rules,
-stores the Gemini key in Secret Manager without putting it in shell arguments,
-creates the least-privilege runtime service account, enables TTL, and deploys
-Cloud Run with bounded instances and concurrency. It does not create a Firebase
-project, choose/create a Firestore database/location, configure Play Integrity,
-set billing budgets/quotas, or configure GitHub/Play Console. Those owner actions
-remain manual. Review the script before running it in a production project.
+It checks Google Cloud authentication, Firebase CLI project access, billing,
+required APIs, Firestore availability where the API is enabled, and Secret
+Manager state. It does not change Google Cloud or Firebase resources and does
+not change the operator's global gcloud project configuration.
+
+Only after reviewing the displayed project and intended public ingress, apply
+the changes with an explicit project confirmation:
+
+```sh
+bash backend/veo/deploy.sh --apply --allow-public-ingress
+```
+
+The apply mode enables missing APIs, deploys deny-by-default Firestore rules,
+creates the Gemini Secret Manager container if needed, provisions the runtime
+service account and required IAM bindings, enables the rate-limit TTL, and
+deploys Cloud Run. The script requires the operator to type the exact project
+ID before making changes. Cloud Run public transport is an explicit opt-in
+because mobile clients do not hold Google Cloud IAM credentials; all protected
+API routes enforce Firebase Authentication and App Check. The simple
+`/healthz` endpoint is public and returns only service health.
+
+An existing enabled Gemini secret version is preserved on ordinary reruns.
+To deliberately rotate the Gemini key, provide the new key securely (or allow
+the script to prompt without echo) and use:
+
+```sh
+bash backend/veo/deploy.sh --apply --allow-public-ingress --rotate-gemini-key
+```
+
+The script does not create a Firebase project or Firestore database, select the
+database location, configure Play Integrity in the Firebase Console, set billing
+budgets/provider quotas, configure GitHub secrets/environments, or publish to
+Google Play. Those remain separate owner-controlled tasks. Never put the Gemini
+key in Git, APK build variables, or chat; it belongs only in Secret Manager.
 
 Cloud Run is public at the transport layer because mobile clients cannot use
 Google Cloud IAM credentials. The service itself verifies Firebase App Check and
-Firebase Authentication ID tokens on protected requests.
+Firebase Authentication ID tokens on protected routes.
 
 ## Production security requirements
 
