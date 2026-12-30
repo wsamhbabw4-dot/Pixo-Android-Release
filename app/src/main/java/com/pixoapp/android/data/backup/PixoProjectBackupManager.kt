@@ -85,22 +85,30 @@ class PixoProjectBackupManager(context: Context) {
         val existingIds = repository.listProjects().mapTo(HashSet(), PixoProject::id)
         var imported = 0
         var skipped = 0
-        validated.forEach { project ->
-            if (project.id in existingIds) {
-                skipped++
-            } else {
-                repository.saveProject(
-                    id = project.id,
-                    title = project.title,
-                    prompt = project.prompt,
-                    aspectRatio = project.aspectRatio,
-                    tier = project.tier,
-                    category = project.category,
-                    generatedContent = project.generatedContent,
-                    updatedAt = project.updatedAt,
-                )
-                imported++
+        val importedIds = ArrayList<String>()
+        try {
+            validated.forEach { project ->
+                if (project.id in existingIds) {
+                    skipped++
+                } else {
+                    repository.saveProject(
+                        id = project.id,
+                        title = project.title,
+                        prompt = project.prompt,
+                        aspectRatio = project.aspectRatio,
+                        tier = project.tier,
+                        category = project.category,
+                        generatedContent = project.generatedContent,
+                        updatedAt = project.updatedAt,
+                    )
+                    importedIds += project.id
+                    imported++
+                }
             }
+        } catch (exception: Exception) {
+            // Best-effort rollback prevents a failed import from leaving a partial set.
+            importedIds.forEach(repository::deleteProject)
+            throw IOException("تعذرت استعادة جميع المشاريع؛ أُلغيت الملفات التي أُضيفت خلال هذه المحاولة.", exception)
         }
         return ImportResult(imported = imported, skippedExisting = skipped)
     }
