@@ -15,15 +15,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.material3.Button
-import com.pixoapp.android.data.backup.PixoProjectBackupManager
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,7 +35,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.pixoapp.android.data.backup.PixoProjectBackupManager
 import com.pixoapp.android.ui.theme.PixoThemePreferences
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val appearanceAccents = listOf(
     Color(0xFF54DDF2), Color(0xFF7C83FF), Color(0xFF22C58B),
@@ -41,38 +49,56 @@ private val appearanceAccents = listOf(
 @Composable
 fun SettingsScreen() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var backupInProgress by remember { mutableStateOf(false) }
     val selectedMode = PixoThemePreferences.mode
     val selectedAccent = PixoThemePreferences.accentIndex
-    val backupManager = remember(context) { PixoProjectBackupManager(context) }
+
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
-        if (uri != null) {
-            runCatching {
-                context.contentResolver.openOutputStream(uri)?.use(backupManager::exportProjects)
-                    ?: error("تعذر إنشاء ملف النسخة الاحتياطية.")
-            }.onSuccess { count ->
-                Toast.makeText(context, "تم تصدير " + count + " مشروعاً.", Toast.LENGTH_LONG).show()
-            }.onFailure { error ->
-                Toast.makeText(context, error.message ?: "تعذر تصدير المشاريع.", Toast.LENGTH_LONG).show()
+        if (uri != null && !backupInProgress) {
+            scope.launch {
+                backupInProgress = true
+                val result = runCatching {
+                    withContext(Dispatchers.IO) {
+                        val manager = PixoProjectBackupManager(context)
+                        context.contentResolver.openOutputStream(uri)?.use(manager::exportProjects)
+                            ?: error("تعذر إنشاء ملف النسخة الاحتياطية.")
+                    }
+                }
+                result.onSuccess { count ->
+                    Toast.makeText(context, "تم تصدير " + count + " مشروعاً.", Toast.LENGTH_LONG).show()
+                }.onFailure { error ->
+                    Toast.makeText(context, error.message ?: "تعذر تصدير المشاريع.", Toast.LENGTH_LONG).show()
+                }
+                backupInProgress = false
             }
         }
     }
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
-        if (uri != null) {
-            runCatching {
-                context.contentResolver.openInputStream(uri)?.use(backupManager::importProjects)
-                    ?: error("تعذر فتح ملف النسخة الاحتياطية.")
-            }.onSuccess { importResult ->
-                Toast.makeText(
-                    context,
-                    "استُعيد " + importResult.imported + " مشروعاً، وتُخطّي " + importResult.skippedExisting + " مشروعاً موجوداً.",
-                    Toast.LENGTH_LONG,
-                ).show()
-            }.onFailure { error ->
-                Toast.makeText(context, error.message ?: "تعذرت استعادة المشاريع.", Toast.LENGTH_LONG).show()
+        if (uri != null && !backupInProgress) {
+            scope.launch {
+                backupInProgress = true
+                val result = runCatching {
+                    withContext(Dispatchers.IO) {
+                        val manager = PixoProjectBackupManager(context)
+                        context.contentResolver.openInputStream(uri)?.use(manager::importProjects)
+                            ?: error("تعذر فتح ملف النسخة الاحتياطية.")
+                    }
+                }
+                result.onSuccess { importResult ->
+                    Toast.makeText(
+                        context,
+                        "استُعيد " + importResult.imported + " مشروعاً، وتُخطّي " + importResult.skippedExisting + " مشروعاً.",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }.onFailure { error ->
+                    Toast.makeText(context, error.message ?: "تعذرت استعادة المشاريع.", Toast.LENGTH_LONG).show()
+                }
+                backupInProgress = false
             }
         }
     }
@@ -99,11 +125,17 @@ fun SettingsScreen() {
                 Button(
                     onClick = { exportLauncher.launch("Pixo-projects-backup.json") },
                     modifier = Modifier.fillMaxWidth(),
+                    enabled = !backupInProgress,
                 ) { Text("تصدير نسخة احتياطية") }
                 Button(
                     onClick = { importLauncher.launch(arrayOf("application/json", "text/json")) },
                     modifier = Modifier.fillMaxWidth(),
+                    enabled = !backupInProgress,
                 ) { Text("استعادة من نسخة احتياطية") }
+                if (backupInProgress) {
+                    CircularProgressIndicator()
+                    Text("جارٍ تنفيذ النسخ الاحتياطي...")
+                }
             }
         }
         PixoSecurityAndHealthPanel()
