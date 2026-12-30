@@ -1,5 +1,7 @@
 package com.pixoapp.android.data.video
 
+import com.pixoapp.android.R
+
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -53,7 +55,7 @@ object VideoExportNotifier {
                 manager.createNotificationChannel(
                     NotificationChannel(
                         CHANNEL_ID,
-                        "تصدير الفيديو",
+                        context.getString(R.string.export_notification_channel),
                         NotificationManager.IMPORTANCE_LOW,
                     ),
                 )

@@ -1,5 +1,7 @@
 package com.pixoapp.android.data.video
 
+import com.pixoapp.android.R
+
 import android.content.Context
 import android.net.Uri
 import androidx.media3.common.MediaItem
@@ -26,14 +28,14 @@ class TurntableVideoExporter(
 ) {
     @UnstableApi
     suspend fun export(frames: List<File>, aspectRatio: String): Uri {
-        require(frames.size >= MIN_FRAME_COUNT) { "التقط عدداً كافياً من إطارات النموذج." }
+        require(frames.size >= MIN_FRAME_COUNT) { context.getString(R.string.turntable_frames_insufficient) }
         require(frames.all { it.isFile && it.length() > 0L }) {
-            "بعض إطارات مشهد 3D غير صالحة."
+            context.getString(R.string.turntable_frames_invalid)
         }
         val (width, height) = when (aspectRatio) {
             "9:16" -> 720 to 1_280
             "16:9" -> 1_280 to 720
-            else -> throw IllegalArgumentException("اختر نسبة فيديو مدعومة.")
+            else -> throw IllegalArgumentException(context.getString(R.string.video_ratio_unsupported))
         }
         val sequenceItems = frames.map { frame ->
             val mediaItem = MediaItem.Builder()

@@ -18,12 +18,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.StepsRecord
+import com.pixoapp.android.R
 import com.pixoapp.android.data.health.HealthRepository
 import com.pixoapp.android.data.health.HealthSummary
 import kotlinx.coroutines.launch
@@ -51,32 +53,33 @@ fun HealthConnectPanel() {
                 summary = try {
                     repository.readSummary()
                 } catch (_: Exception) {
-                    error = "تعذر قراءة بيانات الصحة من Health Connect."
+                    error = context.getString(R.string.health_error_read)
                     null
                 }
             }
         } else {
-            error = "لم تمنح إذن قراءة بيانات الصحة."
+            error = context.getString(R.string.health_error_permission)
         }
     }
 
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
-                text = "بيانات الصحة",
+                text = stringResource(R.string.health_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
             val currentSummary = summary
             if (currentSummary != null) {
-                Text("خطوات اليوم: ${currentSummary.stepsToday}")
-                Text(
-                    currentSummary.averageHeartRate?.let {
-                        "متوسط نبض القلب خلال 30 يوماً: ${it.toInt()} نبضة/دقيقة"
-                    } ?: "لا تتوفر قراءات نبض القلب.",
-                )
+                Text(stringResource(R.string.health_steps_today, currentSummary.stepsToday))
+                val averageHeartRate = currentSummary.averageHeartRate
+                if (averageHeartRate != null) {
+                    Text(stringResource(R.string.health_heart_rate_avg, averageHeartRate.toInt()))
+                } else {
+                    Text(stringResource(R.string.health_no_heart_rate))
+                }
             } else {
-                Text("اقرأ الخطوات ونبض القلب من Health Connect بعد موافقتك.")
+                Text(stringResource(R.string.health_intro))
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Button(
@@ -85,12 +88,12 @@ fun HealthConnectPanel() {
                         if (repository.isAvailable()) {
                             permissionLauncher.launch(permissions)
                         } else {
-                            error = "Health Connect غير مثبت أو غير متاح على هذا الجهاز."
+                            error = context.getString(R.string.health_unavailable)
                         }
                     }
                 },
             ) {
-                Text("اتصال Health Connect")
+                Text(stringResource(R.string.health_connection_title))
             }
         }
     }

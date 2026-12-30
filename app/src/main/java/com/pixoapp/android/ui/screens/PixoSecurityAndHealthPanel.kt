@@ -23,10 +23,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.work.WorkManager
 import com.pixoapp.android.BuildConfig
+import com.pixoapp.android.R
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
@@ -87,11 +89,11 @@ internal fun PixoSecurityAndHealthPanel() {
 
     val downstreamMbps = connection.downstreamKbps / 1_000f
     val quality = when {
-        !connection.connected -> "لا يوجد اتصال موثّق بالإنترنت"
-        connection.downstreamKbps <= 0 -> "متصل — السرعة غير متاحة"
-        connection.downstreamKbps < 5_000 -> "ضعيف"
-        connection.downstreamKbps < 25_000 -> "متوسط"
-        else -> "قوي"
+        !connection.connected -> context.getString(R.string.network_no_connection)
+        connection.downstreamKbps <= 0 -> context.getString(R.string.network_speed_unavailable)
+        connection.downstreamKbps < 5_000 -> context.getString(R.string.network_weak)
+        connection.downstreamKbps < 25_000 -> context.getString(R.string.network_medium)
+        else -> context.getString(R.string.network_strong)
     }
     val qualityProgress = when {
         !connection.connected -> 0f
@@ -104,7 +106,7 @@ internal fun PixoSecurityAndHealthPanel() {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Pixo Security & Health", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text(
-            "مراقبة الاتصال وأداء خدمات Pixo ومهام التطبيق محلياً على هذا الجهاز.",
+            stringResource(R.string.security_intro),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -113,15 +115,15 @@ internal fun PixoSecurityAndHealthPanel() {
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("قوة الإنترنت", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.network_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(quality, style = MaterialTheme.typography.headlineSmall)
                 LinearProgressIndicator(progress = { qualityProgress }, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text("تنزيل: ${if (connection.connected && connection.downstreamKbps > 0) String.format("%.1f", downstreamMbps) + " Mbps" else "—"}")
-                    Text("رفع: ${if (connection.connected && connection.upstreamKbps > 0) String.format("%.1f", connection.upstreamKbps / 1_000f) + " Mbps" else "—"}")
+                    Text(if (connection.connected && connection.downstreamKbps > 0) stringResource(R.string.network_download, String.format("%.1f", downstreamMbps)) else "—")
+                    Text(if (connection.connected && connection.upstreamKbps > 0) stringResource(R.string.network_upload, String.format("%.1f", connection.upstreamKbps / 1_000f)) else "—")
                 }
                 Text(
-                    "مؤشرات السعة تقديرات Android؛ استخدم اختبار النقل الفعلي أعلاه لقياس التنزيل والرفع.",
+                    stringResource(R.string.network_estimates_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -132,9 +134,9 @@ internal fun PixoSecurityAndHealthPanel() {
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("اختبار سرعة الاتصال بخادم Pixo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.speed_test_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "يقيس النقل بين جهازك وخادم Pixo حتى 256 KiB في كل اتجاه؛ لا يمثل اختباراً عاماً لكل الإنترنت. يتطلب Firebase وApp Check، وبحد أقصى اختبارين في الدقيقة لكل مستخدم.",
+                    stringResource(R.string.speed_test_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -148,19 +150,19 @@ internal fun PixoSecurityAndHealthPanel() {
                                 throw cancelled
                             } catch (error: Exception) {
                                 speedTest = SpeedTestSnapshot(
-                                    error = error.message ?: "تعذر إكمال اختبار السرعة.",
+                                    error = error.message ?: context.getString(R.string.speed_test_error),
                                 )
                             }
                         }
                     },
                     enabled = !speedTest.running && BuildConfig.VEO_BACKEND_URL.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text(if (speedTest.running) "جارٍ قياس السرعة…" else "ابدأ اختبار السرعة") }
+                ) { Text(if (speedTest.running) stringResource(R.string.speed_test_running) else stringResource(R.string.speed_test_start)) }
                 when {
                     speedTest.downloadMbps != null && speedTest.uploadMbps != null ->
-                        Text("التنزيل: %.2f Mbps  •  الرفع: %.2f Mbps".format(speedTest.downloadMbps, speedTest.uploadMbps))
-                    speedTest.error != null -> Text(speedTest.error ?: "تعذر إكمال اختبار السرعة.", color = MaterialTheme.colorScheme.error)
-                    BuildConfig.VEO_BACKEND_URL.isBlank() -> Text("اختبار السرعة غير متاح قبل إعداد عنوان الخادم.")
+                        Text(stringResource(R.string.speed_test_result, speedTest.downloadMbps, speedTest.uploadMbps))
+                    speedTest.error != null -> Text(speedTest.error ?: stringResource(R.string.speed_test_error), color = MaterialTheme.colorScheme.error)
+                    BuildConfig.VEO_BACKEND_URL.isBlank() -> Text(stringResource(R.string.speed_test_unconfigured))
                 }
             }
         }
@@ -169,15 +171,15 @@ internal fun PixoSecurityAndHealthPanel() {
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("استجابة خادم Pixo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.backend_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 when {
-                    !serviceHealth.checked -> Text("جارٍ فحص الخادم…")
-                    serviceHealth.available == true -> Text("الخادم متاح — زمن الاستجابة: ${serviceHealth.latencyMs} ms")
-                    BuildConfig.VEO_BACKEND_URL.isBlank() -> Text("عنوان خادم Pixo غير مهيأ في هذا الإصدار.")
-                    else -> Text("تعذّر الوصول إلى خادم Pixo؛ تحقق من الاتصال أو حالة الخدمة.")
+                    !serviceHealth.checked -> Text(stringResource(R.string.backend_checking))
+                    serviceHealth.available == true -> Text(stringResource(R.string.backend_available, serviceHealth.latencyMs ?: 0L))
+                    BuildConfig.VEO_BACKEND_URL.isBlank() -> Text(stringResource(R.string.backend_unconfigured))
+                    else -> Text(stringResource(R.string.backend_unreachable))
                 }
                 Text(
-                    "قياس HTTPS فعلي لنقطة /healthz، ويُحدّث كل 15 ثانية. لا يقيس سرعة مزوّد الإنترنت.",
+                    stringResource(R.string.backend_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -188,15 +190,15 @@ internal fun PixoSecurityAndHealthPanel() {
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("أداء مهام Pixo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.work_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 when {
-                    backgroundWork.loading -> Text("جارٍ فحص المهام…")
-                    backgroundWork.active > 0 -> Text("هناك ${backgroundWork.active} مهمة تعمل في الخلفية.")
-                    backgroundWork.failed > 0 -> Text("لا توجد مهام نشطة؛ توجد ${backgroundWork.failed} مهمة فاشلة أخيرة.")
-                    else -> Text("لا توجد مهام خلفية نشطة حالياً.")
+                    backgroundWork.loading -> Text(stringResource(R.string.work_checking))
+                    backgroundWork.active > 0 -> Text(stringResource(R.string.work_active, backgroundWork.active))
+                    backgroundWork.failed > 0 -> Text(stringResource(R.string.work_failed, backgroundWork.failed))
+                    else -> Text(stringResource(R.string.work_idle))
                 }
                 Text(
-                    "تُحدّث الحالة كل 15 ثانية، وتشمل توليد الفيديو وتصديره.",
+                    stringResource(R.string.work_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -207,11 +209,11 @@ internal fun PixoSecurityAndHealthPanel() {
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("تهيئة طبقات الحماية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                StatusLine("اتصال خلفية Veo", BuildConfig.VEO_BACKEND_URL.isNotBlank())
-                StatusLine("معرّف Firebase للتطبيق", BuildConfig.FIREBASE_APP_ID.isNotBlank())
+                Text(stringResource(R.string.security_layers_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                StatusLine(stringResource(R.string.security_veo_backend), BuildConfig.VEO_BACKEND_URL.isNotBlank())
+                StatusLine(stringResource(R.string.security_firebase_app), BuildConfig.FIREBASE_APP_ID.isNotBlank())
                 Text(
-                    "هذه مؤشرات تهيئة محلية فقط؛ لا تثبت أن App Check يعمل أو أن الخدمة جاهزة للإنتاج.",
+                    stringResource(R.string.security_local_only_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -225,7 +227,7 @@ private fun StatusLine(label: String, configured: Boolean) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, style = MaterialTheme.typography.bodyMedium)
         Text(
-            if (configured) "مهيأ" else "يحتاج إعداداً",
+            if (configured) stringResource(R.string.status_configured) else stringResource(R.string.status_needs_setup),
             color = if (configured) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.labelLarge,
         )
@@ -293,18 +295,18 @@ private suspend fun readBackgroundWorkSnapshot(context: Context): BackgroundWork
 
 private suspend fun runAuthenticatedSpeedTest(context: Context, baseUrl: String): SpeedTestSnapshot =
     withContext(Dispatchers.IO) {
-        require(baseUrl.startsWith("https://")) { "اختبار السرعة يتطلب عنوان خادم HTTPS مهيأ." }
+        require(baseUrl.startsWith("https://")) { context.getString(R.string.speed_test_https_required) }
         val parsedBase = URL(baseUrl)
         require(
             parsedBase.protocol == "https" && parsedBase.host.isNotBlank() &&
                 parsedBase.userInfo == null && parsedBase.ref == null && parsedBase.query == null &&
                 (parsedBase.path.isEmpty() || parsedBase.path == "/"),
         ) {
-            "عنوان خادم الاختبار غير آمن."
+            context.getString(R.string.speed_test_url_unsafe)
         }
         require(BuildConfig.FIREBASE_APP_ID.isNotBlank() &&
             BuildConfig.FIREBASE_API_KEY.isNotBlank() &&
-            BuildConfig.FIREBASE_PROJECT_ID.isNotBlank()) { "إعداد Firebase غير مكتمل." }
+            BuildConfig.FIREBASE_PROJECT_ID.isNotBlank()) { context.getString(R.string.speed_test_firebase_incomplete) }
         val options = FirebaseOptions.Builder()
             .setApplicationId(BuildConfig.FIREBASE_APP_ID)
             .setApiKey(BuildConfig.FIREBASE_API_KEY)
@@ -313,18 +315,18 @@ private suspend fun runAuthenticatedSpeedTest(context: Context, baseUrl: String)
         val app = synchronized(FirebaseApp::class.java) {
             FirebaseApp.getApps(context).firstOrNull { it.name == "pixo-veo" }
                 ?: FirebaseApp.initializeApp(context, options, "pixo-veo")
-                ?: throw IllegalStateException("تعذر تهيئة Firebase.")
+                ?: throw IllegalStateException(context.getString(R.string.speed_test_firebase_init_failed))
         }
         val appCheck = PixoFirebaseAppCheck.getInstance(app)
         val auth = FirebaseAuth.getInstance(app)
         val user = auth.currentUser ?: Tasks.await(auth.signInAnonymously(), 30, TimeUnit.SECONDS).user
-            ?: throw IllegalStateException("تعذر إنشاء هوية اختبار آمنة.")
+            ?: throw IllegalStateException(context.getString(R.string.speed_test_identity_failed))
         val authToken = Tasks.await(user.getIdToken(false), 30, TimeUnit.SECONDS).token
-            ?.takeIf { it.isNotBlank() } ?: throw IllegalStateException("تعذر الحصول على رمز الهوية.")
+            ?.takeIf { it.isNotBlank() } ?: throw IllegalStateException(context.getString(R.string.speed_test_auth_token_failed))
         val payload = ByteArray(256 * 1024) { 0x50 }
         fun limitedUseToken(): String =
             Tasks.await(appCheck.getLimitedUseAppCheckToken(), 30, TimeUnit.SECONDS).token
-                .takeIf { it.isNotBlank() } ?: throw IllegalStateException("تعذر التحقق من سلامة التطبيق.")
+                .takeIf { it.isNotBlank() } ?: throw IllegalStateException(context.getString(R.string.speed_test_appcheck_failed))
 
         fun open(path: String, method: String, token: String, body: ByteArray? = null): HttpURLConnection =
             (URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection).apply {
@@ -349,10 +351,10 @@ private suspend fun runAuthenticatedSpeedTest(context: Context, baseUrl: String)
         val downloadConnection = open("/v1/diagnostics/download", "GET", downloadToken)
         val downloaded = try {
             check(downloadConnection.responseCode == HttpURLConnection.HTTP_OK) {
-                "رفض خادم Pixo اختبار التنزيل (${downloadConnection.responseCode})."
+                context.getString(R.string.speed_test_download_http_failed, downloadConnection.responseCode)
             }
             require(downloadConnection.getHeaderFieldInt("Content-Length", -1) == payload.size) {
-                "حجم اختبار التنزيل غير مطابق."
+                context.getString(R.string.speed_test_download_size_mismatch)
             }
             downloadConnection.inputStream.use { input ->
                 val output = ByteArrayOutputStream(payload.size)
@@ -361,7 +363,7 @@ private suspend fun runAuthenticatedSpeedTest(context: Context, baseUrl: String)
                     val count = input.read(buffer)
                     if (count < 0) break
                     output.write(buffer, 0, count)
-                    require(output.size() <= payload.size) { "تجاوز رد الاختبار الحجم المحدد." }
+                    require(output.size() <= payload.size) { context.getString(R.string.speed_test_download_overflow) }
                 }
                 output.size()
             }
@@ -376,17 +378,17 @@ private suspend fun runAuthenticatedSpeedTest(context: Context, baseUrl: String)
         try {
             uploadConnection.outputStream.use { it.write(payload) }
             check(uploadConnection.responseCode == HttpURLConnection.HTTP_OK) {
-                "رفض خادم Pixo اختبار الرفع (${uploadConnection.responseCode})."
+                context.getString(R.string.speed_test_upload_http_failed, uploadConnection.responseCode)
             }
             val response = uploadConnection.inputStream.bufferedReader().use { it.readText() }
             require(response.contains("\"receivedBytes\":${payload.size}")) {
-                "لم يؤكد الخادم استلام بيانات الاختبار كاملة."
+                context.getString(R.string.speed_test_upload_unconfirmed)
             }
         } finally {
             uploadConnection.disconnect()
         }
         val uploadElapsed = (System.nanoTime() - uploadStarted).coerceAtLeast(1)
-        require(downloaded == payload.size) { "اكتمل اختبار التنزيل بحجم غير متوقع." }
+        require(downloaded == payload.size) { context.getString(R.string.speed_test_download_unexpected) }
         SpeedTestSnapshot(
             downloadMbps = mbps(downloaded, downloadElapsed),
             uploadMbps = mbps(payload.size, uploadElapsed),

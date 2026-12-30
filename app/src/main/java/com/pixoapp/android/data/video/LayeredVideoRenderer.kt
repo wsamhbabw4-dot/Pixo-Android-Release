@@ -1,5 +1,7 @@
 package com.pixoapp.android.data.video
 
+import com.pixoapp.android.R
+
 import android.content.Context
 import android.net.Uri
 import android.text.SpannableString
@@ -38,11 +40,11 @@ class LayeredVideoRenderer(
         resolution: String,
         aspectRatio: String,
     ): Uri {
-        require(endMs > startMs) { "حدد نطاق قص صالحاً." }
+        require(endMs > startMs) { context.getString(R.string.video_trim_range_invalid) }
         val sourceDurationMs = withContext(Dispatchers.IO) {
             videoRepository.durationMs(source)
         }
-        require(endMs <= sourceDurationMs) { "نهاية القص تتجاوز مدة الفيديو." }
+        require(endMs <= sourceDurationMs) { context.getString(R.string.video_trim_end_invalid) }
 
         val clipping = MediaItem.ClippingConfiguration.Builder()
             .setStartPositionMs(startMs)
@@ -146,7 +148,7 @@ class LayeredVideoRenderer(
             "240p" -> 240
             "720p" -> 720
             "1080p" -> 1080
-            else -> throw IllegalArgumentException("دقة تصدير غير مدعومة.")
+            else -> throw IllegalArgumentException(context.getString(R.string.video_export_resolution_unsupported))
         }
         val portrait = aspectRatio == "9:16"
         val width = when (height) {

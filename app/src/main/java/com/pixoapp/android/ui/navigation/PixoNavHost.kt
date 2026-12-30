@@ -1,9 +1,11 @@
 package com.pixoapp.android.ui.navigation
 
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -16,7 +18,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
@@ -25,6 +32,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.pixoapp.android.PixoLocaleManager
+import com.pixoapp.android.R
 import com.pixoapp.android.ui.screens.HelpFaqScreen
 import com.pixoapp.android.ui.screens.HomeScreen
 import com.pixoapp.android.ui.screens.PixelAnimationScreen
@@ -38,24 +47,53 @@ private const val HELP_ROUTE = "help"
 private const val SETTINGS_ROUTE = "settings"
 private val TABLET_RAIL_WIDTH = 600.dp
 private val DESTINATIONS = listOf(
-    PixoDestination(HOME_ROUTE, "الرئيسية", "⌂"),
-    PixoDestination(DRAW_ROUTE, "الرسم", "✎"),
-    PixoDestination(THREE_D_ROUTE, "استوديو 3D", "3D"),
-    PixoDestination(SETTINGS_ROUTE, "الإعدادات", "⚙"),
+    PixoDestination(HOME_ROUTE, R.string.nav_home, "⌂"),
+    PixoDestination(DRAW_ROUTE, R.string.nav_drawing, "✎"),
+    PixoDestination(THREE_D_ROUTE, R.string.nav_3d, "3D"),
+    PixoDestination(SETTINGS_ROUTE, R.string.nav_settings, "⚙"),
 )
 
-private data class PixoDestination(val route: String, val label: String, val mark: String)
+private data class PixoDestination(val route: String, val labelRes: Int, val mark: String)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @androidx.media3.common.util.UnstableApi
 @Composable
 fun PixoNavHost() {
+    val context = LocalContext.current
+    var showFirstRunLanguagePicker by remember {
+        mutableStateOf(!PixoLocaleManager.hasCompletedInitialLanguageChoice(context))
+    }
+    val chooseLanguage: (String) -> Unit = { languageTag ->
+        PixoLocaleManager.setLanguage(context, languageTag)
+        showFirstRunLanguagePicker = false
+        PixoLocaleManager.recreateActivityForLegacyLanguage(context)
+    }
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: HOME_ROUTE
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val wideLayout = maxWidth >= TABLET_RAIL_WIDTH
+        if (showFirstRunLanguagePicker) {
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text(stringResource(R.string.first_language_title)) },
+                text = { Text(stringResource(R.string.first_language_message)) },
+                confirmButton = {
+                    Column {
+                        TextButton(onClick = { chooseLanguage(PixoLocaleManager.ARABIC) }) {
+                            Text(stringResource(R.string.language_arabic))
+                        }
+                        TextButton(onClick = { chooseLanguage(PixoLocaleManager.ENGLISH) }) {
+                            Text(stringResource(R.string.language_english))
+                        }
+                        TextButton(onClick = { chooseLanguage(PixoLocaleManager.SYSTEM_LANGUAGE) }) {
+                            Text(stringResource(R.string.language_system))
+                        }
+                    }
+                },
+            )
+        }
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
@@ -65,7 +103,7 @@ fun PixoNavHost() {
                     },
                     actions = {
                         TextButton(onClick = { navigateTo(navController, HELP_ROUTE) }) {
-                            Text("المساعدة")
+                            Text(stringResource(R.string.nav_help))
                         }
                     },
                 )
@@ -78,7 +116,7 @@ fun PixoNavHost() {
                                 selected = currentRoute == destination.route,
                                 onClick = { navigateTo(navController, destination.route) },
                                 icon = { Text(destination.mark) },
-                                label = { Text(destination.label) },
+                                label = { Text(stringResource(destination.labelRes)) },
                             )
                         }
                     }
@@ -93,7 +131,7 @@ fun PixoNavHost() {
                                 selected = currentRoute == destination.route,
                                 onClick = { navigateTo(navController, destination.route) },
                                 icon = { Text(destination.mark) },
-                                label = { Text(destination.label) },
+                                label = { Text(stringResource(destination.labelRes)) },
                             )
                         }
                     }

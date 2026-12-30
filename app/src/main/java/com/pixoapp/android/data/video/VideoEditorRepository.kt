@@ -1,5 +1,7 @@
 package com.pixoapp.android.data.video
 
+import com.pixoapp.android.R
+
 import android.content.ContentValues
 import android.content.Context
 import android.media.MediaMetadataRetriever
@@ -51,7 +53,7 @@ class VideoEditorRepository(private val context: Context) {
             retriever.setDataSource(context, uri)
             retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull()
-                ?: throw IllegalArgumentException("تعذر قراءة مدة الفيديو.")
+                ?: throw IllegalArgumentException(context.getString(R.string.video_duration_read_failed))
         } finally {
             retriever.release()
         }
@@ -63,7 +65,7 @@ class VideoEditorRepository(private val context: Context) {
             val directory = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
                 ?: File(context.filesDir, "Movies")
             if (!directory.exists() && !directory.mkdirs()) {
-                throw IllegalStateException("تعذر إنشاء مجلد تصدير الفيديو.")
+                throw IllegalStateException(context.getString(R.string.video_export_dir_failed))
             }
             val destination = File(directory, fileName)
             source.copyTo(destination, overwrite = true)
@@ -78,16 +80,16 @@ class VideoEditorRepository(private val context: Context) {
         }
         val resolver = context.contentResolver
         val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-            ?: throw IllegalStateException("تعذر إنشاء ملف الفيديو في المعرض.")
+            ?: throw IllegalStateException(context.getString(R.string.video_gallery_create_failed))
         try {
             resolver.openOutputStream(uri)?.use { output ->
                 source.inputStream().use { input -> input.copyTo(output) }
-            } ?: throw IllegalStateException("تعذر فتح ملف الفيديو للتصدير.")
+            } ?: throw IllegalStateException(context.getString(R.string.video_export_open_failed))
             val published = ContentValues().apply {
                 put(MediaStore.Video.Media.IS_PENDING, 0)
             }
             if (resolver.update(uri, published, null, null) <= 0) {
-                throw IllegalStateException("تعذر إتاحة الفيديو في المعرض.")
+                throw IllegalStateException(context.getString(R.string.video_publish_failed))
             }
             return uri
         } catch (exception: Exception) {

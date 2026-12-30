@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.media3.common.util.UnstableApi
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.pixoapp.android.R
 import com.pixoapp.android.data.model.MeshyRepository
 import com.pixoapp.android.data.model.ModelKind
 import com.pixoapp.android.data.model.ThreeDModelRepository
@@ -52,14 +53,14 @@ class ThreeDStudioViewModel(application: Application) : AndroidViewModel(applica
         val apiKey = mutableState.value.apiKey.trim()
         if (apiKey.isBlank()) {
             mutableState.value = mutableState.value.copy(
-                error = "أدخل مفتاح Meshy API أولاً.",
+                error = getApplication<Application>().getString(R.string.studio_key_required),
                 status = null,
             )
             return
         }
         meshyRepository.saveApiKey(apiKey)
         mutableState.value = mutableState.value.copy(
-            status = "حُفظ مفتاح Meshy بأمان على هذا الجهاز.",
+            status = getApplication<Application>().getString(R.string.studio_key_saved),
             error = null,
         )
     }
@@ -93,7 +94,7 @@ class ThreeDStudioViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch {
             try {
                 mutableState.value = mutableState.value.copy(
-                    status = "جارٍ استيراد ملف GLB…",
+                    status = getApplication<Application>().getString(R.string.studio_importing),
                     error = null,
                 )
                 val model = withContext(Dispatchers.IO) { modelRepository.importModel(uri) }
@@ -101,7 +102,7 @@ class ThreeDStudioViewModel(application: Application) : AndroidViewModel(applica
                 mutableState.value = mutableState.value.copy(
                     models = models,
                     selectedModel = model,
-                    status = "تم استيراد النموذج.",
+                    status = getApplication<Application>().getString(R.string.studio_imported),
                     error = null,
                 )
             } catch (exception: Exception) {
@@ -115,7 +116,7 @@ class ThreeDStudioViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch {
             mutableState.value = mutableState.value.copy(
                 isGenerating = true,
-                status = "جارٍ بدء الإنشاء…",
+                status = getApplication<Application>().getString(R.string.studio_starting),
                 error = null,
                 exportedVideo = null,
             )
@@ -131,7 +132,7 @@ class ThreeDStudioViewModel(application: Application) : AndroidViewModel(applica
                     models = models,
                     selectedModel = checkedModel,
                     isGenerating = false,
-                    status = "اكتمل النموذج وأُضيف إلى مكتبتك.",
+                    status = getApplication<Application>().getString(R.string.studio_model_complete),
                     error = null,
                 )
             } catch (exception: Exception) {
@@ -146,7 +147,7 @@ class ThreeDStudioViewModel(application: Application) : AndroidViewModel(applica
         if (mutableState.value.isExporting) return
         if (view == null) {
             mutableState.value = mutableState.value.copy(
-                error = "انتظر حتى يكتمل تحميل معاينة النموذج.",
+                error = getApplication<Application>().getString(R.string.studio_wait_preview),
             )
             return
         }
@@ -157,16 +158,16 @@ class ThreeDStudioViewModel(application: Application) : AndroidViewModel(applica
             )
             mutableState.value = mutableState.value.copy(
                 isExporting = true,
-                status = "جارٍ إعداد حركة النموذج…",
+                status = getApplication<Application>().getString(R.string.studio_preparing_turntable),
                 error = null,
             )
             try {
                 val frames = view.captureTurntableFrames(framesDirectory)
-                mutableState.value = mutableState.value.copy(status = "جارٍ تصدير فيديو 3D…")
+                mutableState.value = mutableState.value.copy(status = getApplication<Application>().getString(R.string.studio_exporting_turntable))
                 val videoUri = videoExporter.export(frames, aspectRatio)
                 mutableState.value = mutableState.value.copy(
                     isExporting = false,
-                    status = "تم حفظ فيديو حركة النموذج في المعرض.",
+                    status = getApplication<Application>().getString(R.string.studio_turntable_saved),
                     exportedVideo = videoUri,
                     error = null,
                 )
@@ -184,7 +185,7 @@ class ThreeDStudioViewModel(application: Application) : AndroidViewModel(applica
     fun reportError(exception: Exception) {
         mutableState.value = mutableState.value.copy(
             status = null,
-            error = exception.message ?: "حدث خطأ أثناء تنفيذ العملية.",
+            error = exception.message ?: getApplication<Application>().getString(R.string.studio_operation_error),
         )
     }
 }

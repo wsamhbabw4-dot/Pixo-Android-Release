@@ -18,80 +18,47 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.pixoapp.android.R
 
 private data class HelpArticle(
-    val category: String,
-    val question: String,
-    val answer: String,
+    val categoryRes: Int,
+    val questionRes: Int,
+    val answerRes: Int,
 )
 
 private val HELP_ARTICLES = listOf(
-    HelpArticle(
-        "العمل دون إنترنت",
-        "ما الذي يعمل دون إنترنت؟",
-        "تحرير المشاريع والفيديو والرسم المحلي ومعاينة ملفات GLB تعمل على الجهاز. " +
-            "توليد النصوص وVeo وMeshy تحتاج اتصالاً وخدماتها المهيأة.",
-    ),
-    HelpArticle(
-        "الذكاء الاصطناعي",
-        "كيف أربط Gemini أو OpenAI؟",
-        "أدخل مفتاحك في إعدادات المزوّد داخل الاستوديو. يُحفظ المفتاح مشفراً على الجهاز، " +
-            "وتُرسل المطالبات إلى المزوّد الذي اخترته عند طلب التوليد فقط.",
-    ),
-    HelpArticle(
-        "الذكاء الاصطناعي",
-        "لماذا لا يعمل توليد Veo؟",
-        "يحتاج Veo إلى عنوان خادم Pixo آمن وإعداد Firebase App Check في إصدار التطبيق، " +
-            "إضافة إلى الاتصال بالإنترنت.",
-    ),
-    HelpArticle(
-        "التصدير",
-        "هل يضيف Pixo علامة مائية؟",
-        "لا يضيف Pixo علامة مائية إلى ملفات التصدير التي ينشئها. تظل جودة الفيديو مرتبطة " +
-            "بالملف الأصلي وبرنامج الترميز الذي يدعمه الجهاز.",
-    ),
-    HelpArticle(
-        "التوافق",
-        "هل يعمل على Android 6 وأجهزة Redmi؟",
-        "الحد الأدنى Android 6.0 (API 23) مع دعم ARM 32/64 بت. تختلف إمكانات الأجهزة؛ " +
-            "معاينة 3D تحتاج OpenGL ES 3.0، وقد تتطلب MIUI السماح بالتشغيل في الخلفية.",
-    ),
-    HelpArticle(
-        "النماذج ثلاثية الأبعاد",
-        "هل إنشاء النماذج مجاني؟",
-        "استيراد GLB ومعاينته وتصدير دوران النموذج محلياً. التوليد عبر Meshy يحتاج مفتاح " +
-            "حسابك وقد يستهلك رصيداً حسب خطة Meshy.",
-    ),
-    HelpArticle(
-        "الصحة",
-        "لماذا لا يظهر Health Connect على Android 6؟",
-        "تتطلب خدمة Health Connect نظام Android 8 (API 26) أو أحدث، لذلك تبقى مخفية " +
-            "على Android 6 و7 بينما تعمل بقية أدوات Pixo.",
-    ),
+    HelpArticle(R.string.help_offline_category, R.string.help_offline_q, R.string.help_offline_a),
+    HelpArticle(R.string.help_ai_category, R.string.help_ai_q, R.string.help_ai_a),
+    HelpArticle(R.string.help_ai_category, R.string.help_veo_q, R.string.help_veo_a),
+    HelpArticle(R.string.help_export_category, R.string.help_export_q, R.string.help_export_a),
+    HelpArticle(R.string.help_compat_category, R.string.help_compat_q, R.string.help_compat_a),
+    HelpArticle(R.string.help_3d_category, R.string.help_3d_q, R.string.help_3d_a),
+    HelpArticle(R.string.help_health_category, R.string.help_health_q, R.string.help_health_a),
 )
 
 @Composable
 fun HelpFaqScreen() {
+    val resources = LocalContext.current.resources
     var query by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf<String?>(null) }
-    val categories = HELP_ARTICLES.map(HelpArticle::category).distinct()
+    var selectedCategory by remember { mutableStateOf<Int?>(null) }
+    val categories = HELP_ARTICLES.map(HelpArticle::categoryRes).distinct()
     val filteredArticles = HELP_ARTICLES.filter { article ->
-        (selectedCategory == null || article.category == selectedCategory) &&
+        (selectedCategory == null || article.categoryRes == selectedCategory) &&
             (query.isBlank() ||
-                article.question.contains(query, ignoreCase = true) ||
-                article.answer.contains(query, ignoreCase = true))
+                resources.getString(article.questionRes).contains(query, ignoreCase = true) ||
+                resources.getString(article.answerRes).contains(query, ignoreCase = true))
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp),
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            "المساعدة والأسئلة الشائعة",
+            stringResource(R.string.help_title),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
         )
@@ -99,7 +66,7 @@ fun HelpFaqScreen() {
             value = query,
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("ابحث في الأسئلة") },
+            label = { Text(stringResource(R.string.help_search)) },
             singleLine = true,
         )
         androidx.compose.foundation.lazy.LazyRow(
@@ -108,15 +75,15 @@ fun HelpFaqScreen() {
             item {
                 AssistChip(
                     onClick = { selectedCategory = null },
-                    label = { Text("الكل") },
+                    label = { Text(stringResource(R.string.help_all)) },
                 )
             }
-            items(categories) { category ->
+            items(categories) { categoryRes ->
                 AssistChip(
                     onClick = {
-                        selectedCategory = if (selectedCategory == category) null else category
+                        selectedCategory = if (selectedCategory == categoryRes) null else categoryRes
                     },
-                    label = { Text(category) },
+                    label = { Text(resources.getString(categoryRes)) },
                 )
             }
         }
@@ -128,13 +95,13 @@ fun HelpFaqScreen() {
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            article.question,
+                            resources.getString(article.questionRes),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                         )
-                        Text(article.answer, style = MaterialTheme.typography.bodyMedium)
+                        Text(resources.getString(article.answerRes), style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            article.category,
+                            resources.getString(article.categoryRes),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.tertiary,
                         )
@@ -142,7 +109,7 @@ fun HelpFaqScreen() {
                 }
             }
             if (filteredArticles.isEmpty()) {
-                item { Text("لا توجد نتيجة مطابقة.") }
+                item { Text(stringResource(R.string.help_no_results)) }
             }
         }
     }

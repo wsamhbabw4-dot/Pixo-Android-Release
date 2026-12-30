@@ -1,5 +1,7 @@
 package com.pixoapp.android.data.video
 
+import com.pixoapp.android.R
+
 import android.content.Context
 import com.pixoapp.android.BuildConfig
 import com.pixoapp.android.data.NetworkStatus
@@ -32,7 +34,7 @@ class VeoVideoGenerator(private val context: Context) {
         synchronized(FirebaseApp::class.java) {
             FirebaseApp.getApps(context).firstOrNull { it.name == FIREBASE_APP_NAME }
                 ?: FirebaseApp.initializeApp(context, options, FIREBASE_APP_NAME)
-                ?: throw IllegalStateException("تعذر تهيئة Firebase.")
+                ?: throw IllegalStateException(context.getString(R.string.veo_firebase_init_failed))
         }
     }
     private val firebaseAppCheck by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
@@ -51,23 +53,23 @@ class VeoVideoGenerator(private val context: Context) {
         onOperationCreated: (String) -> Unit = {},
     ): File {
         if (!NetworkStatus.isConnected(context)) {
-            throw RetryableVeoException("لا يوجد اتصال بالإنترنت حالياً؛ سيُستأنف توليد الفيديو عند عودة الاتصال.")
+            throw RetryableVeoException(context.getString(R.string.veo_offline))
         }
-        require(prompt.isNotBlank()) { "اكتب وصف الفيديو المطلوب." }
-        require(prompt.length <= MAX_PROMPT_LENGTH) { "يجب ألا يتجاوز وصف الفيديو 2000 حرف." }
-        require(aspectRatio in setOf("16:9", "9:16")) { "نسبة أبعاد الفيديو غير مدعومة." }
+        require(prompt.isNotBlank()) { context.getString(R.string.veo_prompt_required) }
+        require(prompt.length <= MAX_PROMPT_LENGTH) { context.getString(R.string.veo_prompt_too_long) }
+        require(aspectRatio in setOf("16:9", "9:16")) { context.getString(R.string.veo_aspect_unsupported) }
         require(resolution in setOf("720p", "1080p")) {
-            "يدعم Veo التوليد الأصلي بدقة 720p أو 1080p."
+            context.getString(R.string.veo_resolution_supported)
         }
         val baseUrl = BuildConfig.VEO_BACKEND_URL.trim().trimEnd('/')
         require(baseUrl.startsWith("https://") || isLocalDebugUrl(baseUrl)) {
-            "لم يتم إعداد خادم Veo آمن لهذا الإصدار."
+            context.getString(R.string.veo_server_unconfigured)
         }
         require(
             BuildConfig.FIREBASE_APP_ID.isNotBlank() &&
                 BuildConfig.FIREBASE_API_KEY.isNotBlank() &&
                 BuildConfig.FIREBASE_PROJECT_ID.isNotBlank(),
-        ) { "ميزة Veo تحتاج إعداد Firebase App Check في إعدادات الإصدار." }
+        ) { context.getString(R.string.veo_appcheck_unconfigured) }
 
         val resumeOperationName = existingOperationName?.takeIf { isValidOperationName(it) }
         val operationName = resumeOperationName ?: withContext(Dispatchers.IO) {
@@ -79,25 +81,25 @@ class VeoVideoGenerator(private val context: Context) {
                     .put("resolution", resolution)
                     .toString(),
             ).optString("name").takeIf(String::isNotBlank)
-                ?: throw IllegalStateException("لم يُرجع خادم Veo رقم عملية الإنشاء.")
+                ?: throw IllegalStateException(context.getString(R.string.veo_operation_missing))
         }.also(onOperationCreated)
 
-        onStatus("بدأ Veo إنشاء الفيديو. سيستمر العمل في الخلفية.")
+        onStatus(context.getString(R.string.veo_started))
         while (true) {
             delay(POLL_INTERVAL_MS)
             val operation = withContext(Dispatchers.IO) {
                 requestJson("$baseUrl/v1/videos/status?name=${encode(operationName)}")
             }
             if (operation.has("error")) {
-                throw IllegalStateException(operation.optString("error", "فشل إنشاء الفيديو في Veo."))
+                throw IllegalStateException(operation.optString("error", context.getString(R.string.veo_generation_failed)))
             }
             if (operation.optBoolean("done")) {
-                onStatus("اكتمل التوليد. جارٍ تنزيل الفيديو إلى المكتبة…")
+                onStatus(context.getString(R.string.veo_download_started))
                 return withContext(Dispatchers.IO) {
                     downloadVideo("$baseUrl/v1/videos/download?name=${encode(operationName)}")
                 }
             }
-            onStatus("لا يزال Veo ينشئ الفيديو…")
+            onStatus(context.getString(R.string.veo_generating))
         }
     }
 
@@ -131,18 +133,18 @@ class VeoVideoGenerator(private val context: Context) {
                     responseCode == 429 || responseCode >= 500
                 ) {
                     throw RetryableVeoException(
-                        "تعذر تنزيل الفيديو مؤقتاً ($responseCode): $message",
+                        context.getString(R.string.veo_download_temporary, responseCode, message),
                     )
                 }
-                throw IllegalStateException("تعذر تنزيل فيديو Veo ($responseCode): $message")
+                throw IllegalStateException(context.getString(R.string.veo_download_failed, responseCode, message))
             }
             val contentType = connection.contentType?.substringBefore(';')?.trim()?.lowercase()
             if (contentType != "video/mp4") {
-                throw IllegalStateException("أعاد خادم Veo نوع ملف غير متوقع؛ تم رفض التنزيل.")
+                throw IllegalStateException(context.getString(R.string.veo_content_type_invalid))
             }
             val declaredLength = connection.contentLength.toLong()
             if (declaredLength > MAX_VIDEO_BYTES) {
-                throw IllegalStateException("حجم فيديو Veo يتجاوز الحد المسموح.")
+                throw IllegalStateException(context.getString(R.string.veo_video_too_large))
             }
             connection.inputStream.use { input ->
                 output.outputStream().use { destination ->
@@ -153,15 +155,15 @@ class VeoVideoGenerator(private val context: Context) {
                         if (bytesRead == -1) break
                         totalBytes += bytesRead
                         if (totalBytes > MAX_VIDEO_BYTES) {
-                            throw IllegalStateException("حجم فيديو Veo يتجاوز الحد المسموح.")
+                            throw IllegalStateException(context.getString(R.string.veo_video_too_large))
                         }
                         destination.write(buffer, 0, bytesRead)
                     }
                 }
             }
-            if (output.length() == 0L) throw IllegalStateException("ملف الفيديو الناتج فارغ.")
+            if (output.length() == 0L) throw IllegalStateException(context.getString(R.string.veo_video_empty))
             if (declaredLength >= 0 && output.length() != declaredLength) {
-                throw IllegalStateException("اكتمل تنزيل فيديو Veo بحجم غير مطابق؛ أُلغيت العملية.")
+                throw IllegalStateException(context.getString(R.string.veo_download_size_mismatch))
             }
             return output
         } catch (exception: Exception) {
@@ -194,9 +196,9 @@ class VeoVideoGenerator(private val context: Context) {
                 .orEmpty()
                 .ifBlank { response }
             if (code == 408 || code == 409 || code == 429 || code >= 500) {
-                throw RetryableVeoException("فشل اتصال Veo مؤقتاً ($code): $message")
+                throw RetryableVeoException(context.getString(R.string.veo_request_temporary, code, message))
             }
-            throw IllegalStateException("فشل طلب Veo ($code): $message")
+            throw IllegalStateException(context.getString(R.string.veo_request_failed, code, message))
         }
         return response
     }
@@ -210,13 +212,13 @@ class VeoVideoGenerator(private val context: Context) {
         var totalBytes = 0
         while (true) {
             val remaining = maxBytes + 1 - totalBytes
-            if (remaining <= 0) throw IllegalStateException("استجابة خادم Veo أكبر من الحد المسموح.")
+            if (remaining <= 0) throw IllegalStateException(context.getString(R.string.veo_response_too_large))
             val bytesRead = read(buffer, 0, minOf(buffer.size, remaining))
             if (bytesRead == -1) break
             output.write(buffer, 0, bytesRead)
             totalBytes += bytesRead
             if (totalBytes > maxBytes) {
-                throw IllegalStateException("استجابة خادم Veo أكبر من الحد المسموح.")
+                throw IllegalStateException(context.getString(R.string.veo_response_too_large))
             }
         }
         return output.toByteArray().toString(Charsets.UTF_8)
@@ -229,13 +231,13 @@ class VeoVideoGenerator(private val context: Context) {
                 auth.signInAnonymously(),
                 APP_CHECK_TIMEOUT_SECONDS,
                 TimeUnit.SECONDS,
-            ).user ?: throw IllegalStateException("تعذر إنشاء هوية Veo المجهولة.")
+            ).user ?: throw IllegalStateException(context.getString(R.string.veo_anonymous_auth_failed))
             Tasks.await(
                 user.getIdToken(false),
                 APP_CHECK_TIMEOUT_SECONDS,
                 TimeUnit.SECONDS,
             ).token?.takeIf { it.isNotBlank() }
-                ?: throw IllegalStateException("تعذر الحصول على رمز هوية Veo.")
+                ?: throw IllegalStateException(context.getString(R.string.veo_auth_token_failed))
         }
     }
 
@@ -247,7 +249,7 @@ class VeoVideoGenerator(private val context: Context) {
             TimeUnit.SECONDS,
         ).token
         return token.takeIf { it.isNotBlank() }
-            ?: throw IllegalStateException("تعذر الحصول على رمز التحقق من التطبيق.")
+            ?: throw IllegalStateException(context.getString(R.string.veo_appcheck_token_failed))
     }
 
     private fun encode(value: String): String =

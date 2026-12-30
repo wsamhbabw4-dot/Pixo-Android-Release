@@ -1,5 +1,6 @@
 package com.pixoapp.android.ui.screens
 
+import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -37,8 +38,10 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.pixoapp.android.R
 import java.io.File
 import java.util.ArrayDeque
 import kotlinx.coroutines.Dispatchers
@@ -46,10 +49,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-private enum class PixelTool(val label: String) {
-    PENCIL("قلم"),
-    ERASER("ممحاة"),
-    FILL("تعبئة"),
+private enum class PixelTool(val labelRes: Int) {
+    PENCIL(R.string.pixel_tool_pencil),
+    ERASER(R.string.pixel_tool_eraser),
+    FILL(R.string.pixel_tool_fill),
 }
 
 @Composable
@@ -122,8 +125,8 @@ fun PixelAnimationScreen() {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("الرسم والتحريك بالبكسل", style = MaterialTheme.typography.headlineSmall)
-        Text("ارسم محلياً على شبكة من 8×8 إلى 64×64، وأنشئ حركة من إطاراتك.")
+        Text(stringResource(R.string.pixel_title), style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.pixel_intro))
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(8, 16, 32, 64).forEach { size ->
@@ -208,7 +211,7 @@ fun PixelAnimationScreen() {
                 FilterChip(
                     selected = selectedTool == tool,
                     onClick = { selectedTool = tool },
-                    label = { Text(tool.label) },
+                    label = { Text(stringResource(tool.labelRes)) },
                 )
             }
         }
@@ -216,12 +219,12 @@ fun PixelAnimationScreen() {
             FilterChip(
                 selected = mirrorHorizontal,
                 onClick = { mirrorHorizontal = !mirrorHorizontal },
-                label = { Text("تناظر أفقي") },
+                label = { Text(stringResource(R.string.pixel_mirror_horizontal)) },
             )
             FilterChip(
                 selected = mirrorVertical,
                 onClick = { mirrorVertical = !mirrorVertical },
-                label = { Text("تناظر عمودي") },
+                label = { Text(stringResource(R.string.pixel_mirror_vertical)) },
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -234,7 +237,7 @@ fun PixelAnimationScreen() {
                     }
                 },
                 enabled = undoStack.isNotEmpty(),
-            ) { Text("تراجع") }
+            ) { Text(stringResource(R.string.pixel_undo)) }
             Button(
                 onClick = {
                     if (redoStack.isNotEmpty()) {
@@ -244,14 +247,14 @@ fun PixelAnimationScreen() {
                     }
                 },
                 enabled = redoStack.isNotEmpty(),
-            ) { Text("إعادة") }
+            ) { Text(stringResource(R.string.pixel_redo)) }
             Button(onClick = {
                 snapshotForUndo()
                 frames[selectedFrame] = List(gridSize * gridSize) { TRANSPARENT }
-            }) { Text("مسح الإطار") }
+            }) { Text(stringResource(R.string.pixel_clear_frame)) }
         }
 
-        Text("الإطارات (${frames.size}) · الإطار ${selectedFrame + 1}")
+        Text(stringResource(R.string.pixel_frames_count, frames.size, selectedFrame + 1))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(frames.indices.toList()) { index ->
                 FilterChip(
@@ -269,7 +272,7 @@ fun PixelAnimationScreen() {
                 frames.add(frames[selectedFrame].toList())
                 selectedFrame = frames.lastIndex
                 previewFrame = selectedFrame
-            }) { Text("إضافة إطار") }
+            }) { Text(stringResource(R.string.pixel_add_frame)) }
             Button(
                 onClick = {
                     if (frames.size > 1) {
@@ -279,13 +282,13 @@ fun PixelAnimationScreen() {
                         undoStack.clear()
                         redoStack.clear()
                     } else {
-                        error = "يجب الاحتفاظ بإطار واحد على الأقل."
+                        error = context.getString(R.string.pixel_keep_frame)
                     }
                 },
                 enabled = frames.size > 1,
-            ) { Text("حذف الإطار") }
+            ) { Text(stringResource(R.string.pixel_delete_frame)) }
         }
-        Text("سرعة الحركة: $fps FPS")
+        Text(stringResource(R.string.pixel_speed, fps))
         Slider(
             value = fps.toFloat(),
             onValueChange = { fps = it.toInt().coerceIn(1, 24) },
@@ -294,7 +297,7 @@ fun PixelAnimationScreen() {
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { isPlaying = !isPlaying }) {
-                Text(if (isPlaying) "إيقاف المعاينة" else "معاينة الحركة")
+                Text(if (isPlaying) stringResource(R.string.pixel_stop_preview) else stringResource(R.string.pixel_preview))
             }
             Canvas(
                 modifier = Modifier
@@ -325,14 +328,14 @@ fun PixelAnimationScreen() {
                     coroutineScope.launch {
                         try {
                             status = withContext(Dispatchers.IO) {
-                                exportSpriteStrip(context.filesDir, gridSize, framesToExport)
+                                exportSpriteStrip(context, gridSize, framesToExport)
                             }
                         } catch (exception: Exception) {
-                            error = exception.message ?: "تعذر تصدير PNG."
+                            error = exception.message ?: context.getString(R.string.pixel_export_error)
                         }
                     }
                 },
-            ) { Text("تصدير شريط PNG") }
+            ) { Text(stringResource(R.string.pixel_export_png)) }
         }
         status?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -366,7 +369,7 @@ private fun floodFill(
     return result
 }
 
-private fun exportSpriteStrip(directory: File, gridSize: Int, frames: List<List<Int>>): String {
+private fun exportSpriteStrip(context: Context, gridSize: Int, frames: List<List<Int>>): String {
     val bitmap = Bitmap.createBitmap(gridSize * frames.size, gridSize, Bitmap.Config.ARGB_8888)
     try {
         frames.forEachIndexed { frameIndex, frame ->
@@ -378,16 +381,16 @@ private fun exportSpriteStrip(directory: File, gridSize: Int, frames: List<List<
                 )
             }
         }
-        val outputDirectory = File(directory, "pixo/animation").apply {
-            if (!exists() && !mkdirs()) throw IllegalStateException("تعذر إنشاء مجلد التصدير.")
+        val outputDirectory = File(context.filesDir, "pixo/animation").apply {
+            if (!exists() && !mkdirs()) throw IllegalStateException(context.getString(R.string.pixel_export_dir_error))
         }
         val output = File(outputDirectory, "sprite-${System.currentTimeMillis()}.png")
         output.outputStream().use { stream ->
             if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
-                throw IllegalStateException("تعذر إنشاء ملف PNG.")
+                throw IllegalStateException(context.getString(R.string.pixel_export_file_error))
             }
         }
-        return "تم حفظ شريط PNG محلياً: ${output.absolutePath}"
+        return context.getString(R.string.pixel_export_saved, output.absolutePath)
     } finally {
         bitmap.recycle()
     }

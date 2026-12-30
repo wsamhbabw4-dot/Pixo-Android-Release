@@ -3,6 +3,7 @@ package com.pixoapp.android.data.ai
 import android.content.Context
 import com.pixoapp.android.BuildConfig
 import com.pixoapp.android.data.NetworkStatus
+import com.pixoapp.android.R
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import java.io.ByteArrayOutputStream
@@ -13,10 +14,10 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-enum class AiProvider(val label: String) {
-    GEMINI("Google Gemini"),
-    OPENAI("OpenAI"),
-    CUSTOM("واجهة مخصصة"),
+enum class AiProvider(val labelRes: Int) {
+    GEMINI(R.string.ai_provider_gemini),
+    OPENAI(R.string.ai_provider_openai),
+    CUSTOM(R.string.ai_provider_custom),
 }
 
 data class AiResult(
@@ -65,12 +66,12 @@ class AiRepository(context: Context) {
     ): AiResult =
         withContext(Dispatchers.IO) {
             if (!NetworkStatus.isConnected(appContext)) {
-                throw IllegalStateException("ميزات الذكاء الاصطناعي تحتاج اتصالاً بالإنترنت.")
+                throw IllegalStateException(appContext.getString(R.string.ai_repo_offline))
             }
-            if (prompt.isBlank()) throw IllegalArgumentException("أدخل وصفاً للإبداع.")
-            if (prompt.length > MAX_PROMPT_LENGTH) throw IllegalArgumentException("يجب ألا يتجاوز الوصف 20000 حرف.")
+            if (prompt.isBlank()) throw IllegalArgumentException(appContext.getString(R.string.ai_repo_prompt_required))
+            if (prompt.length > MAX_PROMPT_LENGTH) throw IllegalArgumentException(appContext.getString(R.string.ai_repo_prompt_too_long))
             if (provider != AiProvider.CUSTOM && apiKey.isBlank()) {
-                throw IllegalArgumentException("أدخل مفتاح API للمزود المحدد.")
+                throw IllegalArgumentException(appContext.getString(R.string.ai_repo_key_required))
             }
 
             val (endpoint, method, body, headers) = when (provider) {
@@ -98,7 +99,19 @@ class AiRepository(context: Context) {
                         .put(
                             "messages",
                             JSONArray()
-                                .put(JSONObject().put("role", "system").put("content", "أنت مخرج إبداعي محترف لتطبيق فيديو عربي. أنشئ وصفاً محتوياً قابلاً للتنفيذ."))
+                                .put(
+                                    JSONObject().put(
+                                        "role",
+                                        "system",
+                                    ).put(
+                                        "content",
+                                        if (isEnglish()) {
+                                            "You are a professional creative director for Pixo. Produce practical, structured, production-ready creative work. Respond entirely in English."
+                                        } else {
+                                            "أنت مخرج إبداعي محترف لتطبيق Pixo. أنشئ عملاً إبداعياً منظماً وقابلاً للتنفيذ والإنتاج، وأجب باللغة العربية."
+                                        },
+                                    ),
+                                )
                                 .put(
                                     JSONObject()
                                         .put("role", "user")
@@ -110,7 +123,7 @@ class AiRepository(context: Context) {
                 )
                 AiProvider.CUSTOM -> {
                     if (customEndpoint.isBlank()) {
-                        throw IllegalArgumentException("أدخل عنوان واجهة API المخصصة.")
+                        throw IllegalArgumentException(appContext.getString(R.string.ai_repo_endpoint_required))
                     }
                     val url = parseCustomEndpoint(customEndpoint)
                     AiRequest(
@@ -145,20 +158,20 @@ class AiRepository(context: Context) {
                     while (true) {
                         val remaining = MAX_RESPONSE_BYTES + 1 - totalBytes
                         if (remaining <= 0) {
-                            throw IllegalStateException("استجابة مزود AI أكبر من الحد المسموح.")
+                            throw IllegalStateException(appContext.getString(R.string.ai_repo_response_too_large))
                         }
                         val bytesRead = input.read(buffer, 0, minOf(buffer.size, remaining))
                         if (bytesRead == -1) break
                         output.write(buffer, 0, bytesRead)
                         totalBytes += bytesRead
                         if (totalBytes > MAX_RESPONSE_BYTES) {
-                            throw IllegalStateException("استجابة مزود AI أكبر من الحد المسموح.")
+                            throw IllegalStateException(appContext.getString(R.string.ai_repo_response_too_large))
                         }
                     }
                     output.toByteArray().toString(Charsets.UTF_8)
                 }.orEmpty()
                 if (code !in 200..299) {
-                    throw IllegalStateException("فشل مزود AI برمز الاستجابة ($code).")
+                    throw IllegalStateException(appContext.getString(R.string.ai_repo_request_failed, code))
                 }
                 AiResult(parseResponse(provider, response), provider)
             } finally {
@@ -171,32 +184,71 @@ class AiRepository(context: Context) {
         const val MAX_RESPONSE_BYTES = 2 * 1024 * 1024
     }
 
+    private fun isEnglish(): Boolean =
+        appContext.resources.configuration.locale?.language == "en"
+
     private fun enhancedPrompt(prompt: String, tier: String): String {
-        val instruction = when {
-            prompt.contains("بناء الشخصيات") ->
-                "أنشئ ملف شخصية متكاملاً: الاسم والخلفية والدوافع والسمات والعيوب والقوس الدرامي والعلاقات والملابس والألوان وطريقة الكلام، مع وصف بصري ثابت قابل للاستخدام عبر المشاهد."
-            prompt.contains("وثائقي") ->
-                "أنشئ مخططاً وثائقياً موثق البنية: الفكرة، زاوية المعالجة، أسئلة البحث، تسلسل الفصول، المقابلات واللقطات المقترحة، مع التنبيه إلى التحقق من الحقائق وعدم اختلاق مصادر."
-            prompt.contains("إعلان") ->
-                "أنشئ فكرة إعلان عملية تشمل الجمهور المستهدف والرسالة والسيناريو واللقطات والدعوة إلى الإجراء."
-            prompt.contains("بودكاست") ->
-                "أنشئ خطة حلقة بودكاست تشمل العنوان والهدف والجمهور والافتتاحية والمحاور والأسئلة والانتقالات والخاتمة."
-            prompt.contains("تعليم") ->
-                "أنشئ درساً مصوراً مناسباً للمستوى المحدد: أهداف تعلم، شرح متدرج، أمثلة، مشاهد ووسائل بصرية، وأسئلة للتحقق من الفهم."
-            prompt.contains("محتوى اجتماعي") ->
-                "أنشئ محتوى قصيراً مناسباً للمنصات الاجتماعية مع خطاف افتتاحي ونص موجز وتسلسل لقطات ودعوة تفاعل."
-            prompt.contains("كتابة السيناريو") ->
-                "اكتب معالجة وسيناريو منظمين يتضمنان الفكرة والشخصيات والمشاهد والحوار والإيقاع ونهاية واضحة."
-            else ->
-                "أنشئ مشروعاً إبداعياً عربياً متكاملاً وواضحاً: السيناريو، اللقطات، الإيقاع، النص، والهوية البصرية."
+        val instruction = if (isEnglish()) {
+            when {
+                prompt.contains("بناء الشخصيات") ->
+                    "Create a complete character profile: identity, background, motivations, traits, flaws, dramatic arc, relationships, clothing, colors, voice, and a consistent visual description for use across scenes."
+                prompt.contains("وثائقي") ->
+                    "Create a fact-checkable documentary outline: concept, editorial angle, research questions, chapter sequence, proposed interviews and shots. Require verification and never invent sources."
+                prompt.contains("إعلان") ->
+                    "Create a practical advertising concept with target audience, message, script, shots, and call to action."
+                prompt.contains("بودكاست") ->
+                    "Create a podcast episode plan with title, objective, audience, opening, segments, questions, transitions, and closing."
+                prompt.contains("تعليم") ->
+                    "Create a visual lesson for the intended level, with learning objectives, step-by-step explanation, examples, visual scenes, and comprehension checks."
+                prompt.contains("محتوى اجتماعي") ->
+                    "Create concise social content with an opening hook, short script, shot sequence, and engagement prompt."
+                prompt.contains("كتابة السيناريو") ->
+                    "Write a structured treatment and screenplay including premise, characters, scenes, dialogue, pacing, and a clear ending."
+                else ->
+                    "Create a coherent, production-ready creative project including concept, script, shots, pacing, text, and visual identity."
+            }
+        } else {
+            when {
+                prompt.contains("بناء الشخصيات") ->
+                    "أنشئ ملف شخصية متكاملاً: الاسم والخلفية والدوافع والسمات والعيوب والقوس الدرامي والعلاقات والملابس والألوان وطريقة الكلام، مع وصف بصري ثابت قابل للاستخدام عبر المشاهد."
+                prompt.contains("وثائقي") ->
+                    "أنشئ مخططاً وثائقياً موثق البنية: الفكرة، زاوية المعالجة، أسئلة البحث، تسلسل الفصول، المقابلات واللقطات المقترحة، مع التنبيه إلى التحقق من الحقائق وعدم اختلاق مصادر."
+                prompt.contains("إعلان") ->
+                    "أنشئ فكرة إعلان عملية تشمل الجمهور المستهدف والرسالة والسيناريو واللقطات والدعوة إلى الإجراء."
+                prompt.contains("بودكاست") ->
+                    "أنشئ خطة حلقة بودكاست تشمل العنوان والهدف والجمهور والافتتاحية والمحاور والأسئلة والانتقالات والخاتمة."
+                prompt.contains("تعليم") ->
+                    "أنشئ درساً مصوراً مناسباً للمستوى المحدد: أهداف تعلم، شرح متدرج، أمثلة، مشاهد ووسائل بصرية، وأسئلة للتحقق من الفهم."
+                prompt.contains("محتوى اجتماعي") ->
+                    "أنشئ محتوى قصيراً مناسباً للمنصات الاجتماعية مع خطاف افتتاحي ونص موجز وتسلسل لقطات ودعوة تفاعل."
+                prompt.contains("كتابة السيناريو") ->
+                    "اكتب معالجة وسيناريو منظمين يتضمنان الفكرة والشخصيات والمشاهد والحوار والإيقاع ونهاية واضحة."
+                else ->
+                    "أنشئ مشروعاً إبداعياً متكاملاً وواضحاً: السيناريو، اللقطات، الإيقاع، النص، والهوية البصرية."
+            }
         }
-        val detailLevel = when (tier) {
-            "Fast" -> "قدّم نتيجة موجزة ومباشرة."
-            "Pro" -> "قدّم نتيجة مفصلة ومتوازنة."
-            "Ultra" -> "قدّم نتيجة شاملة وعميقة مع تفاصيل تنفيذية وأمثلة."
-            else -> "قدّم نتيجة واضحة ومتوازنة."
+        val detailLevel = if (isEnglish()) {
+            when (tier) {
+                "Fast" -> "Keep the result concise and direct."
+                "Pro" -> "Provide a detailed, balanced result."
+                "Ultra" -> "Provide a comprehensive, in-depth result with practical details and examples."
+                else -> "Provide a clear, balanced result."
+            }
+        } else {
+            when (tier) {
+                "Fast" -> "قدّم نتيجة موجزة ومباشرة."
+                "Pro" -> "قدّم نتيجة مفصلة ومتوازنة."
+                "Ultra" -> "قدّم نتيجة شاملة وعميقة مع تفاصيل تنفيذية وأمثلة."
+                else -> "قدّم نتيجة واضحة ومتوازنة."
+            }
         }
-        return "$instruction $detailLevel الوصف المطلوب: $prompt"
+        val descriptionLabel = if (isEnglish()) "Requested brief:" else "الوصف المطلوب:"
+        val languageInstruction = if (isEnglish()) {
+            "Write the response entirely in English."
+        } else {
+            "اكتب الإجابة باللغة العربية."
+        }
+        return "$instruction $detailLevel $languageInstruction $descriptionLabel $prompt"
     }
 
     private fun parseResponse(provider: AiProvider, response: String): String {
@@ -220,19 +272,19 @@ class AiRepository(context: Context) {
                 }
             }
         }
-        if (text.isBlank()) throw IllegalStateException("استجاب المزود من دون نص قابل للاستخدام.")
+        if (text.isBlank()) throw IllegalStateException(appContext.getString(R.string.ai_repo_empty_response))
         return text.trim()
     }
 }
 
 private fun parseCustomEndpoint(value: String): URL {
     if (value.length > 2_048) {
-        throw IllegalArgumentException("عنوان API المخصص أطول من الحد المسموح.")
+        throw IllegalArgumentException(appContext.getString(R.string.ai_repo_endpoint_too_long))
     }
     val uri = try {
         java.net.URI(value.trim())
     } catch (error: Exception) {
-        throw IllegalArgumentException("عنوان API المخصص غير صالح.", error)
+        throw IllegalArgumentException(appContext.getString(R.string.ai_repo_endpoint_invalid), error)
     }
     val host = uri.host
     val isDebugLoopback = BuildConfig.DEBUG &&
@@ -247,12 +299,12 @@ private fun parseCustomEndpoint(value: String): URL {
         (!uri.scheme.equals("https", ignoreCase = true) && !isDebugLoopback) ||
         (uri.port != -1 && uri.port !in 1..65_535)
     ) {
-        throw IllegalArgumentException("يجب أن يستخدم عنوان API اتصال HTTPS آمناً دون بيانات اعتماد مضمنة.")
+        throw IllegalArgumentException(appContext.getString(R.string.ai_repo_https_required))
     }
     return try {
         uri.toURL()
     } catch (error: Exception) {
-        throw IllegalArgumentException("عنوان API المخصص غير صالح.", error)
+        throw IllegalArgumentException(appContext.getString(R.string.ai_repo_endpoint_invalid), error)
     }
 }
 
